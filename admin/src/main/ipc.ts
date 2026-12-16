@@ -8,7 +8,7 @@ import { gitCommit, gitDiff, gitInfo, gitPush, gitStageAll, gitStatus } from "./
 import { deleteMedia, findReferences, listMedia, renameMedia, uploadMedia } from "./services/media";
 import { getNavbar, savePages, savePreset } from "./services/navbar";
 import { getProjectInfo, openProject, validateProject } from "./services/project";
-import { buildStart, checkEnv, devStart, installStart, status as processStatus, stop } from "./services/process";
+import { buildStart, checkEnv, devStart, installStart, previewInfo, status as processStatus, stop } from "./services/process";
 import { createPost, deletePost, exportPost, getPost, importPost, listPosts, updatePost } from "./services/posts";
 import { getSpec, listSpecs, updateSpec } from "./services/specs";
 import { fail, getRoot, ok, peekRoot, setRoot, toError, type IpcResult } from "./services/types";
@@ -191,6 +191,7 @@ export function registerIpc(): void {
 	handle("process:devStop", () => stop("dev"));
 	handle("process:build", () => buildStart(root(), (line) => broadcast("process:log", line)));
 	handle("process:status", () => processStatus());
+	handle("process:previewInfo", () => previewInfo());
 
 	// ---- 系统 ----
 	handle("shell:openPath", (p) => shell.openPath(path.join(root(), String(p))));

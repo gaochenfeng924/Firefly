@@ -76,6 +76,7 @@ const firefly = {
 		devStop: () => invoke("process:devStop"),
 		build: () => invoke("process:build"),
 		status: () => invoke("process:status"),
+		previewInfo: () => invoke("process:previewInfo"),
 	},
 	shell: {
 		openPath: (p: string) => invoke("shell:openPath", p),

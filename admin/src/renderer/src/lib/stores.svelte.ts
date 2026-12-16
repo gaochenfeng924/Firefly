@@ -17,12 +17,14 @@ export const appState = $state<{
 	logs: LogLine[];
 	toast: Toast | null;
 	busy: boolean;
+	previewPath: string;
 }>({
 	project: null,
 	page: "dashboard",
 	logs: [],
 	toast: null,
 	busy: false,
+	previewPath: "/",
 });
 
 let toastId = 0;

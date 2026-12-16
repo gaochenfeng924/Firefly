@@ -5,7 +5,7 @@
 	import { ipc, type PostDetail } from "../lib/ipc";
 	import { appState, notify, showError } from "../lib/stores.svelte";
 
-	let { slug, onBack }: { slug: string | null; onBack: () => void } = $props();
+	let { slug, onBack, onPreview }: { slug: string | null; onBack: () => void; onPreview?: (slug: string) => void } = $props();
 
 	interface PostInput {
 		title: string; published: string; updated: string; description: string;
@@ -69,7 +69,7 @@
 		} catch (e) { showError(e); }
 	}
 
-	async function save() {
+	async function save(then: "back" | "preview" = "back") {
 		if (!form.title.trim()) { notify("请填写文章标题", "error"); return; }
 		saving = true;
 		try {
@@ -78,7 +78,8 @@
 				? await ipc<PostDetail>((a) => a.posts.update(slug, payload))
 				: await ipc<PostDetail>((a) => a.posts.create(payload));
 			notify(`已保存「${result.title}」`, "success");
-			onBack();
+			if (then === "preview" && onPreview) onPreview(result.slug);
+			else onBack();
 		} catch (e) { showError(e); } finally { saving = false; }
 	}
 </script>
@@ -88,6 +89,9 @@
 	<div class="spacer"></div>
 	<div class="btn-row">
 		<button class="btn" onclick={onBack}>返回列表</button>
+		<button class="btn" onclick={() => void save("preview")} disabled={saving || loading} title="先保存，再跳到预览与发布页打开这篇文章">
+			保存并预览
+		</button>
 		<button class="btn btn-primary" onclick={() => void save()} disabled={saving || loading}>
 			{saving ? "保存中…" : "保存"}
 		</button>
@@ -134,7 +138,7 @@
 				</div>
 				<div class="cm-host" bind:this={host}></div>
 				<div class="muted small" style="margin-top: 8px;">
-					保存后可在「预览与发布」中启动预览查看效果。当前项目：{appState.project?.name ?? "—"}
+					保存后可用右上「保存并预览」直接查看这篇文章的渲染效果。当前项目：{appState.project?.name ?? "—"}
 				</div>
 			</div>
 		</div>

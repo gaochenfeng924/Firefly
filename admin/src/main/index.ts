@@ -36,6 +36,7 @@ if (!gotLock) {
 				nodeIntegration: false,
 				sandbox: false,
 				webSecurity: true,
+				webviewTag: true,
 			},
 		});
 		mainWindow.on("ready-to-show", () => mainWindow?.show());

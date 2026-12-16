@@ -67,6 +67,10 @@
 		appState.project = p;
 		navigate("dashboard");
 	}
+	function previewPost(slug: string) {
+		appState.previewPath = `/posts/${slug}/`;
+		navigate("publish");
+	}
 	function switchProject() {
 		appState.project = null;
 		navigate("dashboard");
@@ -115,7 +119,7 @@
 						<Dashboard onNewPost={() => openPostEditor(null)} onNewDynamic={() => openDynamicEditor(null)} onNavigate={navigate} />
 					{:else if appState.page === "posts"}
 						{#if editingPost}
-							<PostEditor slug={editingPost === "new" ? null : editingPost} onBack={() => (editingPost = null)} />
+							<PostEditor slug={editingPost === "new" ? null : editingPost} onBack={() => (editingPost = null)} onPreview={previewPost} />
 						{:else}
 							<PostsList onEdit={openPostEditor} />
 						{/if}
