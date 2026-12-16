@@ -1,0 +1,96 @@
+import { contextBridge, ipcRenderer } from "electron";
+
+const invoke = (channel: string, ...args: unknown[]) => ipcRenderer.invoke(channel, ...args);
+
+const firefly = {
+	project: {
+		select: () => invoke("project:select"),
+		validate: (p: string) => invoke("project:validate", p),
+		open: (p: string) => invoke("project:open", p),
+		recent: () => invoke("project:recent"),
+		current: () => invoke("project:current"),
+		forget: (p: string) => invoke("project:forget", p),
+		last: () => invoke("project:last"),
+		restore: (p: string) => invoke("project:restore", p),
+		clear: () => invoke("project:clear"),
+	},
+	dashboard: { stats: () => invoke("dashboard:stats") },
+	posts: {
+		list: () => invoke("posts:list"),
+		get: (slug: string) => invoke("posts:get", slug),
+		create: (input: unknown) => invoke("posts:create", input),
+		update: (slug: string, input: unknown) => invoke("posts:update", slug, input),
+		delete: (slug: string) => invoke("posts:delete", slug),
+		importFile: (filePath?: string) => invoke("posts:import", filePath ?? ""),
+		exportPost: (slug: string) => invoke("posts:export", slug),
+	},
+	dynamics: {
+		list: () => invoke("dynamics:list"),
+		get: (slug: string) => invoke("dynamics:get", slug),
+		create: (input: unknown) => invoke("dynamics:create", input),
+		update: (slug: string, input: unknown) => invoke("dynamics:update", slug, input),
+		delete: (slug: string) => invoke("dynamics:delete", slug),
+	},
+	specs: {
+		list: () => invoke("specs:list"),
+		get: (name: string) => invoke("specs:get", name),
+		update: (name: string, content: string) => invoke("specs:update", name, content),
+	},
+	config: {
+		schema: (group?: string) => invoke("config:schema", group ?? ""),
+		get: (group?: string) => invoke("config:get", group ?? ""),
+		update: (group: string, values: unknown) => invoke("config:update", group, values),
+		files: () => invoke("config:files"),
+		rawGet: (file: string) => invoke("config:rawGet", file),
+		rawSet: (file: string, content: string) => invoke("config:rawSet", file, content),
+	},
+	friends: {
+		get: () => invoke("friends:get"),
+		update: (list: unknown) => invoke("friends:update", list),
+		updatePage: (page: unknown) => invoke("friends:pageUpdate", page),
+	},
+	navbar: {
+		get: () => invoke("navbar:get"),
+		updatePreset: (key: string, name: string, url: string) => invoke("navbar:updatePreset", key, name, url),
+		updatePages: (pages: unknown) => invoke("navbar:updatePages", pages),
+	},
+	media: {
+		list: () => invoke("media:list"),
+		upload: (filePath?: string) => invoke("media:upload", filePath ?? ""),
+		delete: (name: string) => invoke("media:delete", name),
+		rename: (oldName: string, newName: string) => invoke("media:rename", oldName, newName),
+		references: (name: string) => invoke("media:references", name),
+	},
+	git: {
+		status: () => invoke("git:status"),
+		diff: () => invoke("git:diff"),
+		stageAll: () => invoke("git:stageAll"),
+		commit: (message: string) => invoke("git:commit", message),
+		push: () => invoke("git:push"),
+		info: () => invoke("git:info"),
+	},
+	process: {
+		checkEnv: () => invoke("process:checkEnv"),
+		install: () => invoke("process:install"),
+		devStart: () => invoke("process:devStart"),
+		devStop: () => invoke("process:devStop"),
+		build: () => invoke("process:build"),
+		status: () => invoke("process:status"),
+	},
+	shell: {
+		openPath: (p: string) => invoke("shell:openPath", p),
+		openExternal: (url: string) => invoke("shell:openExternal", url),
+	},
+	app: { info: () => invoke("app:info") },
+	on: (channel: string, callback: (payload: unknown) => void) => {
+		const allowed = ["process:log", "project:changed"];
+		if (!allowed.includes(channel)) return () => {};
+		const listener = (_event: unknown, payload: unknown) => callback(payload);
+		ipcRenderer.on(channel, listener);
+		return () => ipcRenderer.removeListener(channel, listener);
+	},
+};
+
+contextBridge.exposeInMainWorld("firefly", firefly);
+
+export type FireflyApi = typeof firefly;
