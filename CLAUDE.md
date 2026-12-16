@@ -79,3 +79,7 @@ Icons/LQIP data are generated into `src/constants/` and committed. Regenerate wi
 - **Cloudflare Workers** (`wrangler.jsonc`, set `CF_WORKERS` env var)
 - Static output to `dist/`
 
+## Local Admin Desktop App
+
+`admin/` is a separate Electron + Svelte project (own `package.json` and lockfile, excluded from the root tsconfig/Biome scope and from the Astro build). It replaces the removed `/admin/` browser panel and the old `admin-panel`/`master` dual-branch `pnpm fb` flow. The single deploy branch is now `master`. Run `cd admin && pnpm install && pnpm dev` for development; see `admin/README.md` for details.
+

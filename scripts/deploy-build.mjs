@@ -1,5 +1,7 @@
 import fs from "node:fs";
-const excludeList = ["src/pages/admin", "src/pages/rss.xml.ts", "src/pages/rss.astro"];
+// 旧 /admin 面板已迁移到 admin/ 桌面软件，博客运行时不再包含管理页面。
+// RSS 两项保留原有排除逻辑：当初排除原因未在仓库中注明，线上 /rss.xml 状态待核实，暂不改动。
+const excludeList = ["src/pages/rss.xml.ts", "src/pages/rss.astro"];
 const tempDir = "./.build-exclude";
 const moved = [];
 function mv(s, d) { try { fs.renameSync(s, d); return true; } catch { return false; } }

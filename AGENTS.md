@@ -32,3 +32,7 @@ Use Conventional Commits, matching the current history: `feat: ...`, `fix: ...`,
 ## Security & Configuration Tips
 
 Do not commit secrets, tokens, or service keys in config files. Keep deployment-specific settings in the target platform environment, and review generated files such as `dist`, `src/constants/lqips.json`, and `src/constants/icons.ts` before committing them.
+
+## The `admin/` Desktop App (Separate Project)
+
+`admin/` is a second, independent project in this repository: an Electron + Svelte 5 desktop app for managing the blog without a terminal. It has its own `package.json` and `pnpm-lock.yaml`, is excluded from the root `tsconfig.json` and Biome scope, and must never be added to the root pnpm workspace or included in the Astro/Pagefind build output. The blog runs from the repository root; the app only reads and writes files inside the blog folder the user selects. See `admin/README.md` for its dev, test, and packaging commands (`cd admin && pnpm install/test/typecheck/build/dist`). The legacy `/admin/` browser panel and the `admin-panel`/`master` dual-branch sync (`pnpm fb`) have been removed; `master` is the single branch to commit and push.

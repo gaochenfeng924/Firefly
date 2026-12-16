@@ -27,6 +27,16 @@
 
 
 ---
+
+## 本仓库附带的本地管理软件
+
+本仓库根是 Firefly 博客（Astro 静态站点），`admin/` 目录是**独立的 Electron 桌面管理软件**，两者共用一个 Git 仓库但互不参与对方的构建：
+
+- 双击「Firefly 管理助手」→ 选择本仓库文件夹 → 图形化管理文章、动态、单页、媒体库、站点配置、预览与发布，全程无需终端或改代码。
+- 博客已整合为单一 `master` 分支，日常提交并推送 `master` 即触发部署；历史上的 `admin-panel` 分支与 `pnpm fb` 双分支同步机制已移除。
+- 开发与打包说明见 [`admin/README.md`](./admin/README.md)。
+
+---
 📖 README：
 **[简体中文](README.md)** | **[繁體中文](docs/README.zh-TW.md)** | **[English](README.en.md)** | **[日本語](docs/README.ja.md)** 
 
