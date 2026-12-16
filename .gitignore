@@ -40,8 +40,16 @@ package/
 # vibe coding
 .codex*
 .claude
-.mimocode.wrangler/
+.mimocode/
 
 # Build artifacts
 .build-exclude/
 .wrangler/
+
+# Admin desktop app (independent project)
+admin/node_modules/
+admin/out/
+admin/dist/
+admin/release/
+admin/.vite/
+admin/*.log
