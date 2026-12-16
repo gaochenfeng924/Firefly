@@ -2,6 +2,7 @@
   "name": "firefly-admin",
   "version": "1.0.0",
   "description": "Firefly 博客管理助手",
+  "author": "晨小岚",
   "main": "./out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",
