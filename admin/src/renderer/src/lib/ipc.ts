@@ -1,4 +1,5 @@
 import type { FireflyApi } from "../../../preload/index";
+import { wrapApi } from "./api";
 
 export interface IpcResult<T> {
 	ok: boolean;
@@ -6,9 +7,11 @@ export interface IpcResult<T> {
 	error?: { code: string; message: string; detail?: string };
 }
 
+const api = wrapApi(window.firefly);
+
 /** 统一解包 IPC 返回值，失败时抛出可展示的中文错误 */
 export async function ipc<T>(fn: (api: FireflyApi) => Promise<unknown>): Promise<T> {
-	const res = (await fn(window.firefly)) as IpcResult<T>;
+	const res = (await fn(api)) as IpcResult<T>;
 	if (!res || !res.ok) throw new Error(res?.error?.message ?? "操作失败");
 	return res.data as T;
 }
