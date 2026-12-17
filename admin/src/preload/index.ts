@@ -1,6 +1,9 @@
 import { contextBridge, ipcRenderer, webUtils } from "electron";
+import { toPlain } from "./plain";
 
-const invoke = (channel: string, ...args: unknown[]) => ipcRenderer.invoke(channel, ...args);
+// 渲染层可能传入 Svelte $state 的 Proxy，结构化克隆会失败，先统一净化
+const invoke = (channel: string, ...args: unknown[]) =>
+	ipcRenderer.invoke(channel, ...args.map((a) => toPlain(a)));
 
 const firefly = {
 	project: {
