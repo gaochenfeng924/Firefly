@@ -203,6 +203,20 @@
 			if (push) await ipc((a) => a.git.push());
 			notify(push ? "已提交并推送，部署将由远端自动触发" : "已提交到本地仓库", "success");
 			await refresh();
+		} catch (e) {
+			showError(e);
+			// 提交已落到本地，推送失败时提示可以直接重试，不必重新提交
+			if (push) notify("提交已保存在本地，可点「推送到远端」重试", "info");
+		} finally { busy = false; }
+	}
+
+	/** 只推送：用于上一次推送被网络中断后重试，不要求工作区有改动 */
+	async function pushOnly() {
+		busy = true;
+		try {
+			await ipc((a) => a.git.push());
+			notify("已推送到远端，部署将由远端自动触发", "success");
+			await refresh();
 		} catch (e) { showError(e); } finally { busy = false; }
 	}
 
@@ -404,10 +418,19 @@
 				<label for="commit-msg">提交信息</label>
 				<input id="commit-msg" class="input" bind:value={message} />
 			</div>
+			{#if git.ahead > 0}
+				<div class="push-hint">
+					有 <strong>{git.ahead}</strong> 个本地提交还没推送到远端{git.changes.length ? "" : "（工作区已干净）"}。
+					直接点「推送到远端」即可重试，不需要重新提交；网络波动会自动重试几次。
+				</div>
+			{/if}
 			<div class="btn-row">
 				<button class="btn" onclick={() => void commit(false)} disabled={busy || !git.changes.length}>提交</button>
 				<button class="btn btn-primary" onclick={() => void commit(true)} disabled={busy || !git.changes.length}>
 					{busy ? "处理中…" : "提交并推送"}
+				</button>
+				<button class="btn" onclick={() => void pushOnly()} disabled={busy || !git.remote}>
+					⇧ 推送到远端{git.ahead ? `（${git.ahead}）` : ""}
 				</button>
 				<div class="spacer"></div>
 				<button class="btn btn-danger" onclick={() => void discard(selected)} disabled={busy || !selected.length}>

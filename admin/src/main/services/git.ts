@@ -61,11 +61,22 @@ export async function gitStatus(root: string): Promise<GitStatus> {
 		[status.not_added, "未跟踪"],
 	];
 	for (const [files, label] of groups) for (const f of files) changes.push({ path: f, status: label });
+	// status.ahead/behind 依赖本地分支配置了 upstream，很多克隆/浅克隆仓库没有配置，
+	// 会一直显示 0。改用与 origin/<branch> 的 rev-list 对比，保证「未推送提交数」可靠。
+	let ahead = status.ahead;
+	let behind = status.behind;
+	const ref = `origin/${info.branch || "master"}`;
+	try {
+		await g.revparse(["--verify", ref]);
+		const counts = (await g.raw(["rev-list", "--left-right", "--count", `HEAD...${ref}`])).trim().split(/\s+/);
+		ahead = Number(counts[0] ?? 0) || 0;
+		behind = Number(counts[1] ?? 0) || 0;
+	} catch { /* 远端分支还不存在或仓库无提交：保留 status 的值 */ }
 	return {
 		...info,
 		changes: changes.sort((a, b) => a.path.localeCompare(b.path)),
-		ahead: status.ahead,
-		behind: status.behind,
+		ahead,
+		behind,
 	};
 }
 
@@ -83,10 +94,65 @@ export async function gitCommit(root: string, message: string): Promise<string> 
 	return res.commit || "";
 }
 
-export async function gitPush(root: string): Promise<string> {
+/**
+ * 判断是否为可重试的瞬时网络错误。
+ * 常见形态：GitHub 走代理时的 502/503/504、schannel 连接被重置、RPC failed / curl 错误、
+ * early EOF、连接超时或断开等。权限、认证、non-fast-forward 之类不是网络抖动，不能盲重试。
+ */
+export function isTransientPushError(e: unknown): boolean {
+	const raw = errorText(e);
+	if (!raw) return false;
+	if (/permission denied|authentication failed|403 forbidden|not authorized|access denied|non-fast-forward|fetch first|repository not found|no_remote/i.test(raw)) {
+		return false;
+	}
+	return /(\b50[234]\b|bad gateway|rpc failed|curl \d+|schannel|server closed abruptly|ssl_read|could not resolve host|unable to access|timed out|timing out|timeout|connection (?:reset|closed|aborted)|early eof|pack-objects died|recv failure|failed to connect|empty reply|unexpected disconnect|proxy|network is unreachable|the remote end hung up)/i.test(raw);
+}
+
+function errorText(e: unknown): string {
+	if (e === null || e === undefined) return "";
+	if (typeof e === "string") return e;
+	const obj = e as { message?: unknown; git?: unknown; stderr?: unknown };
+	return [obj.message, obj.git, obj.stderr].filter((v) => typeof v === "string").join(" \n ").trim();
+}
+
+function pushError(e: unknown, attempts: number): AppError {
+	const raw = errorText(e) || String(e);
+	if (isTransientPushError(e)) {
+		return new AppError(
+			"PUSH_NETWORK",
+			`推送失败：网络连接被中断（已自动重试 ${attempts} 次）。提交已保存在本地，稍后点「推送到远端」重试即可。`,
+			raw,
+		);
+	}
+	return new AppError("PUSH_FAILED", `推送失败：${raw}`, raw);
+}
+
+export interface PushOptions {
+	/** 失败后的额外重试次数，默认 3（合计最多 4 次尝试） */
+	retries?: number;
+	/** 可注入的等待函数，便于测试去掉真实延时 */
+	delay?: (ms: number) => Promise<void>;
+}
+
+/** 推送到 origin；遇到瞬时网络抖动自动重试，其它错误直接抛出中文提示 */
+export async function gitPush(root: string, options: PushOptions = {}): Promise<string> {
 	const info = await gitInfo(root);
 	if (!info.remote) throw new AppError("NO_REMOTE", "未配置 origin 远端，无法推送");
-	return (await git(root).push("origin", info.branch || undefined)).toString();
+	const retries = Math.max(0, options.retries ?? 3);
+	const delay = options.delay ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+	let lastError: unknown;
+	let attempts = 0;
+	for (let attempt = 0; attempt <= retries; attempt++) {
+		attempts = attempt + 1;
+		try {
+			return (await git(root).push("origin", info.branch || undefined)).toString();
+		} catch (e) {
+			lastError = e;
+			if (attempt === retries || !isTransientPushError(e)) break;
+			await delay(1200 * (attempt + 1));
+		}
+	}
+	throw pushError(lastError, attempts);
 }
 
 export interface DiscardResult {

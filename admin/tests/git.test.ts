@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { simpleGit } from "simple-git";
 import { afterAll, describe, expect, it } from "vitest";
-import { gitCommit, gitDiscard, gitInfo, gitPull, gitPush, gitStageAll, gitStatus, pullPreview } from "../src/main/services/git";
+import { gitCommit, gitDiscard, gitInfo, gitPull, gitPush, gitStageAll, gitStatus, isTransientPushError, pullPreview } from "../src/main/services/git";
 import { cleanupAll, makeTemp } from "./helpers";
 
 afterAll(cleanupAll);
@@ -234,5 +234,57 @@ describe("重新拉取线上版本", () => {
 		const r = await gitPull(root, "ff-only");
 		expect(r.mode).toBe("ff-only");
 		expect(readText(path.join(root, "a.txt"))).toBe("remote version\n");
+	}, 20000);
+});
+
+describe("推送重试与错误提示", () => {
+	it("代理 502 / schannel / RPC failed 等识别为可重试的网络抖动", () => {
+		const cases = [
+			"RPC failed; curl 22 The requested URL returned error: 502",
+			"fatal: schannel: server closed abruptly (missing close_notify)",
+			"error: RPC failed; curl 56 OpenSSL SSL_read: Connection was reset",
+			"fatal: unable to access 'https://github.com/x/y.git/': Could not resolve host: github.com",
+			"fatal: the remote end hung up unexpectedly / early EOF",
+			"fatal: unable to access ...: Failed to connect to 127.0.0.1 port 7890: Timed out",
+		];
+		for (const c of cases) expect(isTransientPushError(new Error(c)), c).toBe(true);
+	});
+
+	it("权限、认证与分叉错误不会被盲目重试", () => {
+		const cases = [
+			"remote: Permission to x/y.git denied to user",
+			"fatal: Authentication failed for 'https://github.com/x/y.git/'",
+			"error: failed to push some refs (non-fast-forward); hint: fetch first",
+			"remote: Repository not found.",
+		];
+		for (const c of cases) expect(isTransientPushError(new Error(c)), c).toBe(false);
+	});
+
+	it("推送失败后能准确看到未推送提交数，重试成功后归零", async () => {
+		const root = await makeRepo();
+		const origin = makeTemp();
+		await simpleGit(origin).init(true);
+		await simpleGit(root).addRemote("origin", origin);
+		await gitPush(root); // 先建立 origin/master 引用
+
+		fs.writeFileSync(path.join(root, "extra.txt"), "extra\n");
+		await gitStageAll(root);
+		await gitCommit(root, "chore: 待推送提交");
+		// 模拟 commit 成功但 push 被代理中断：本地干净但仍有未推送提交
+		expect((await gitStatus(root)).changes.length).toBe(0);
+		expect((await gitStatus(root)).ahead).toBe(1);
+
+		const out = await gitPush(root);
+		expect(typeof out).toBe("string");
+		expect((await gitStatus(root)).ahead).toBe(0);
+	}, 20000);
+
+	it("非网络错误直接给出中文推送失败提示，不会长时间重试", async () => {
+		const root = await makeRepo();
+		await simpleGit(root).addRemote("origin", path.join(makeTemp(), "missing-bare.git"));
+		const waits: number[] = [];
+		await expect(gitPush(root, { retries: 3, delay: async (ms) => { waits.push(ms); } }))
+			.rejects.toThrow(/推送失败/);
+		expect(waits).toEqual([]);
 	}, 20000);
 });

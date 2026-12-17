@@ -320,3 +320,11 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 16px 0; }
 .pull-arrow { align-self: center; color: var(--muted); font-size: 20px; }
 .pull-check { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text); cursor: pointer; }
 .pull-check input { width: 15px; height: 15px; accent-color: var(--primary); cursor: pointer; }
+
+/* ---------- 未推送提交提示 ---------- */
+.push-hint {
+	margin: 12px 0 2px; padding: 10px 12px; border-radius: 8px;
+	background: var(--primary-soft); border: 1px solid var(--primary);
+	color: var(--text); font-size: 13px; line-height: 1.7;
+}
+.push-hint strong { color: var(--primary); font-size: 15px; }
