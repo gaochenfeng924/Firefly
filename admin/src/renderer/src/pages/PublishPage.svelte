@@ -7,6 +7,18 @@
 
 	interface EnvInfo { node: string; pnpm: string; nodeOk: boolean; pnpmOk: boolean; hasNodeModules: boolean }
 	interface PreviewInfo { running: boolean; url: string | null; ready: boolean }
+	interface PullPreview {
+		isRepo: boolean; branch: string; remote: string;
+		localHash: string; localMessage: string;
+		remoteHash: string; remoteMessage: string; remoteDate: string;
+		ahead: number; behind: number;
+		changes: { path: string; status: string }[];
+		untracked: string[]; cleanable: string[];
+	}
+	interface PullResult {
+		mode: "reset" | "ff-only"; from: string; to: string;
+		discardedChanges: number; discardedCommits: number; untrackedKept: number; cleaned: string[];
+	}
 	interface WebviewEl extends HTMLElement {
 		src: string;
 		reload(): void;
@@ -20,6 +32,10 @@
 	let proc = $state<Record<string, boolean>>({});
 	let busy = $state(false);
 	let selected = $state<string[]>([]);
+	let pull = $state<PullPreview | null>(null);
+	let pullMode = $state<"reset" | "ff-only">("reset");
+	let cleanUntracked = $state(false);
+	let pulling = $state(false);
 
 	let preview = $state<PreviewInfo>({ running: false, url: null, ready: false });
 	let path = $state("/");
@@ -218,6 +234,54 @@
 			await refresh();
 		} catch (e) { showError(e); } finally { busy = false; }
 	}
+
+	/** 检查远程（会 fetch 一次），展示本地与线上部署版本的差异 */
+	async function checkPull() {
+		pulling = true;
+		try { pull = await ipc<PullPreview>((a) => a.git.pullPreview()); }
+		catch (e) { showError(e); }
+		finally { pulling = false; }
+	}
+
+	/** 重新拉取并覆盖：二次确认列出会丢弃的改动与要清理的未跟踪文件 */
+	async function doPull() {
+		const p = pull;
+		if (!p || !p.isRepo || !p.remote) { notify("请先点「检查远程版本」", "error"); return; }
+		const mode = pullMode;
+		const lines = [
+			`远端：${p.remote}`,
+			`本地 ${p.localHash} ${p.localMessage}`,
+			`线上 ${p.remoteHash} ${p.remoteMessage}${p.remoteDate ? `（${p.remoteDate}）` : ""}`,
+			"",
+		];
+		if (mode === "reset") {
+			const dirty = p.changes.filter((c) => c.status !== "未跟踪").length;
+			lines.push(`会丢弃：${p.ahead} 个本地未推送提交、${dirty} 处已跟踪文件改动。`);
+			lines.push(`未跟踪文件默认保留（${p.untracked.length} 个）；.gitignore / exclude 排除的文件永远不会被清理。`);
+			if (cleanUntracked && p.cleanable.length) {
+				lines.push("", `将额外清理以下 ${p.cleanable.length} 个未跟踪文件：`);
+				for (const f of p.cleanable.slice(0, 30)) lines.push(`  · ${f}`);
+				if (p.cleanable.length > 30) lines.push(`  · …还有 ${p.cleanable.length - 30} 个`);
+			}
+			lines.push("", "确认后本地文件内容与线上版本完全一致，不可在软件内撤销。");
+		} else {
+			lines.push("仅快进合并：保留本地未提交改动；若本地有改动或分支分叉，会自动停止且不改动文件。");
+		}
+		if (!confirm(`确定重新拉取并覆盖到线上版本吗？\n\n${lines.join("\n")}`)) return;
+		pulling = true;
+		try {
+			const r = await ipc<PullResult>((a) => a.git.pull(mode, mode === "reset" && cleanUntracked));
+			let text = `已拉取到 ${r.to}`;
+			if (r.mode === "reset") {
+				text += `（丢弃 ${r.discardedChanges} 处改动 / ${r.discardedCommits} 个本地提交，保留 ${r.untrackedKept} 个未跟踪文件）`;
+			}
+			if (r.cleaned.length) text += `，清理 ${r.cleaned.length} 个未跟踪文件`;
+			notify(text, "success");
+			selected = [];
+			await refresh();
+			await checkPull();
+		} catch (e) { showError(e); } finally { pulling = false; }
+	}
 </script>
 
 <div class="page-head">
@@ -349,6 +413,56 @@
 		{/if}
 	</div>
 {/if}
+
+<div class="card">
+	<h3>重新拉取线上版本</h3>
+	<div class="muted small" style="line-height: 1.7;">
+		从 origin 拉取仓库里<strong>已部署上线的版本</strong>，覆盖本地现有版本。适合「本地改乱了 / 想与线上保持一致」；需要联网访问远程仓库，不会改动线上站点本身。
+	</div>
+	<div class="btn-row" style="margin-top: 10px;">
+		<button class="btn" onclick={() => void checkPull()} disabled={pulling}>{pulling ? "处理中…" : "检查远程版本"}</button>
+		<button class="btn btn-primary" onclick={() => void doPull()} disabled={pulling || !pull?.isRepo || !pull.remote}>重新拉取并覆盖</button>
+		{#if pull?.isRepo}
+			<span class="muted small">分支 {pull.branch} · 领先 {pull.ahead} / 落后 {pull.behind}</span>
+		{/if}
+	</div>
+	{#if pull}
+		{#if !pull.isRepo}
+			<div class="empty">当前文件夹不是 Git 仓库</div>
+		{:else if !pull.remote}
+			<div class="empty">未配置 origin 远端，无法重新拉取</div>
+		{:else}
+			<div class="pull-compare">
+				<div class="pull-box">
+					<div class="muted small">本地当前</div>
+					<strong>{pull.localHash || "无提交"}</strong>
+					<div class="small">{pull.localMessage || "—"}</div>
+				</div>
+				<div class="pull-arrow">→</div>
+				<div class="pull-box primary">
+					<div class="muted small">线上（origin/{pull.branch}）</div>
+					<strong>{pull.remoteHash}</strong>
+					<div class="small">{pull.remoteMessage || "—"}</div>
+					<div class="muted small">{pull.remoteDate}</div>
+				</div>
+			</div>
+			<div class="field" style="margin-top: 14px; max-width: 520px;">
+				<label for="pull-mode">拉取方式</label>
+				<select id="pull-mode" class="select" bind:value={pullMode}>
+					<option value="reset">与线上完全一致（覆盖本地改动与未推送提交）</option>
+					<option value="ff-only">仅快进合并（保留本地未提交改动）</option>
+				</select>
+			</div>
+			<label class="pull-check">
+				<input type="checkbox" bind:checked={cleanUntracked} disabled={pullMode !== "reset"} />
+				同时清理未跟踪文件（{pull.cleanable.length} 个，含已上传但未提交的图片）
+			</label>
+			<div class="muted small" style="margin-top: 10px; line-height: 1.7;">
+				默认只覆盖 Git 已跟踪的文件，上传但未提交的图片会保留；勾选清理后才会一并删除。清理不会触碰 .gitignore 或 .git/info/exclude 排除的文件。拉取后下方 Git 变更与内嵌预览会自动刷新。
+			</div>
+		{/if}
+	{/if}
+</div>
 
 <div class="card">
 	<h3>说明</h3>

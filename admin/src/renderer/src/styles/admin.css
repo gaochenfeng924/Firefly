@@ -310,3 +310,13 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 16px 0; }
 .fb-big-head { display: flex; align-items: center; gap: 10px; }
 .fb-big-head .spacer { flex: 1; }
 .fb-big img { max-width: 84vw; max-height: 70vh; object-fit: contain; border-radius: 6px; background: var(--bg); }
+
+/* ---------- 重新拉取线上版本 ---------- */
+.pull-compare { display: flex; gap: 12px; align-items: stretch; margin-top: 14px; flex-wrap: wrap; }
+.pull-box { flex: 1; min-width: 210px; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+.pull-box.primary { border-color: var(--primary); background: var(--primary-soft); }
+.pull-box strong { display: block; font-size: 14px; margin: 4px 0; }
+.pull-box .small { line-height: 1.6; word-break: break-all; }
+.pull-arrow { align-self: center; color: var(--muted); font-size: 20px; }
+.pull-check { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text); cursor: pointer; }
+.pull-check input { width: 15px; height: 15px; accent-color: var(--primary); cursor: pointer; }

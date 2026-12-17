@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { simpleGit } from "simple-git";
 import { afterAll, describe, expect, it } from "vitest";
-import { gitCommit, gitDiscard, gitInfo, gitStageAll, gitStatus } from "../src/main/services/git";
+import { gitCommit, gitDiscard, gitInfo, gitPull, gitPush, gitStageAll, gitStatus, pullPreview } from "../src/main/services/git";
 import { cleanupAll, makeTemp } from "./helpers";
 
 afterAll(cleanupAll);
@@ -140,4 +140,99 @@ describe("Git 服务", () => {
 		await gitDiscard(root, before.changes.map((c) => c.path));
 		expect(readText(path.join(root, "private", "note.txt"))).toBe("private note");
 	});
+});
+
+/** 本地仓库 + 本地裸仓库当 origin：远程多一个部署提交，本地多一个未推送提交 + 脏工作区 + 上传图片 */
+async function makeRemoteRepo(): Promise<string> {
+	const root = await makeRepo();
+	const origin = makeTemp();
+	await simpleGit(origin).init(true);
+	const g = simpleGit(root);
+	await g.addRemote("origin", origin);
+	await gitPush(root);
+
+	const other = makeTemp();
+	await simpleGit().clone(origin, other);
+	const og = simpleGit(other);
+	await og.addConfig("user.name", "test");
+	await og.addConfig("user.email", "test@example.com");
+	fs.writeFileSync(path.join(other, "a.txt"), "remote version\n");
+	await og.add(["a.txt"]);
+	await og.commit("feat: 线上部署版本");
+	await og.push("origin", (await og.revparse(["--abbrev-ref", "HEAD"])).trim());
+
+	fs.writeFileSync(path.join(root, "b.txt"), "local commit\n");
+	await g.add(["b.txt"]);
+	await gitCommit(root, "chore: 本地未推送的提交");
+	fs.writeFileSync(path.join(root, "a.txt"), "local dirty\n");
+	fs.mkdirSync(path.join(root, "public", "uploads"), { recursive: true });
+	fs.writeFileSync(path.join(root, "public", "uploads", "pic.png"), "fake png");
+	return root;
+}
+
+describe("重新拉取线上版本", () => {
+	it("预览能对比本地与远程版本，并列出未跟踪 / 可清理文件", async () => {
+		const root = await makeRemoteRepo();
+		const p = await pullPreview(root);
+		expect(p.isRepo).toBe(true);
+		expect(p.remoteHash).not.toBe("");
+		expect(p.localHash).not.toBe(p.remoteHash);
+		expect(p.remoteMessage).toBe("feat: 线上部署版本");
+		expect(p.behind).toBe(1);
+		expect(p.ahead).toBe(1);
+		expect(p.changes.some((c) => c.path === "a.txt")).toBe(true);
+		expect(p.untracked).toContain("public/uploads/pic.png");
+		expect(p.cleanable).toContain("public/uploads/pic.png");
+	}, 20000);
+
+	it("reset 覆盖：丢弃本地提交与改动、回到远程版本，未跟踪图片默认保留", async () => {
+		const root = await makeRemoteRepo();
+		const r = await gitPull(root, "reset");
+		expect(r.mode).toBe("reset");
+		expect(r.discardedCommits).toBe(1);
+		expect(r.discardedChanges).toBeGreaterThan(0);
+		expect(r.cleaned).toEqual([]);
+		expect(readText(path.join(root, "a.txt"))).toBe("remote version\n");
+		expect(readText(path.join(root, "b.txt"))).toBe("original b\n");
+		expect(fs.existsSync(path.join(root, "public", "uploads", "pic.png"))).toBe(true);
+		const status = await gitStatus(root);
+		expect(status.changes.map((c) => c.path)).toContain("public/uploads/pic.png");
+		expect((await simpleGit(root).raw(["log", "-1", "--pretty=%s"])).trim()).toBe("feat: 线上部署版本");
+	}, 20000);
+
+	it("reset 覆盖 + 清理未跟踪：删除上传图片", async () => {
+		const root = await makeRemoteRepo();
+		const r = await gitPull(root, "reset", true);
+		expect(r.cleaned).toContain("public/uploads/pic.png");
+		expect(fs.existsSync(path.join(root, "public", "uploads", "pic.png"))).toBe(false);
+		expect((await gitStatus(root)).changes.length).toBe(0);
+	}, 20000);
+
+	it("ff-only：本地有未提交改动时拒绝覆盖，文件保持原样", async () => {
+		const root = await makeRemoteRepo();
+		await expect(gitPull(root, "ff-only")).rejects.toThrow(/无法快进/);
+		expect(readText(path.join(root, "a.txt"))).toBe("local dirty\n");
+		expect(fs.existsSync(path.join(root, "public", "uploads", "pic.png"))).toBe(true);
+	}, 20000);
+
+	it("ff-only：干净且可快进时只更新到远程版本", async () => {
+		const root = await makeRepo();
+		const origin = makeTemp();
+		await simpleGit(origin).init(true);
+		await simpleGit(root).addRemote("origin", origin);
+		await gitPush(root);
+		const other = makeTemp();
+		await simpleGit().clone(origin, other);
+		const og = simpleGit(other);
+		await og.addConfig("user.name", "test");
+		await og.addConfig("user.email", "test@example.com");
+		fs.writeFileSync(path.join(other, "a.txt"), "remote version\n");
+		await og.add(["a.txt"]);
+		await og.commit("feat: 线上部署版本");
+		await og.push("origin", (await og.revparse(["--abbrev-ref", "HEAD"])).trim());
+
+		const r = await gitPull(root, "ff-only");
+		expect(r.mode).toBe("ff-only");
+		expect(readText(path.join(root, "a.txt"))).toBe("remote version\n");
+	}, 20000);
 });

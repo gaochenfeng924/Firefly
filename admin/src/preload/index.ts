@@ -69,6 +69,8 @@ const firefly = {
 		push: () => invoke("git:push"),
 		info: () => invoke("git:info"),
 		discard: (paths: string[]) => invoke("git:discard", paths),
+		pullPreview: () => invoke("git:pullPreview"),
+		pull: (mode: "reset" | "ff-only", cleanUntracked: boolean) => invoke("git:pull", mode, cleanUntracked),
 	},
 	process: {
 		checkEnv: () => invoke("process:checkEnv"),

@@ -8,7 +8,7 @@ import {
 import { getStats } from "./services/dashboard";
 import { createDynamic, deleteDynamic, getDynamic, listDynamics, updateDynamic } from "./services/dynamics";
 import { getFriends, saveFriends, saveFriendsPage } from "./services/friends";
-import { gitCommit, gitDiff, gitDiscard, gitInfo, gitPush, gitStageAll, gitStatus } from "./services/git";
+import { gitCommit, gitDiff, gitDiscard, gitInfo, gitPull, gitPush, gitStageAll, gitStatus, pullPreview } from "./services/git";
 import { deleteMedia, findReferences, listMedia, renameMedia, uploadMedia } from "./services/media";
 import { getNavbar, savePages, savePreset } from "./services/navbar";
 import { getProjectInfo, openProject, validateProject } from "./services/project";
@@ -222,6 +222,10 @@ export function registerIpc(): void {
 	handle("git:info", () => gitInfo(root()));
 	handle("git:discard", (paths) =>
 		gitDiscard(root(), Array.isArray(paths) ? (paths as unknown[]).map(String) : []),
+	);
+	handle("git:pullPreview", () => pullPreview(root()));
+	handle("git:pull", (mode, clean) =>
+		gitPull(root(), mode === "ff-only" ? "ff-only" : "reset", Boolean(clean)),
 	);
 
 	// ---- 进程 ----

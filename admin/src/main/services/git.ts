@@ -181,3 +181,155 @@ export async function gitDiscard(root: string, paths: string[]): Promise<Discard
 	}
 	return { restored: restoreList, removed: removeList };
 }
+
+// ---------------------------------------------------------------------------
+// 重新拉取：从 origin 取回已部署的版本，覆盖本地现有版本
+// ---------------------------------------------------------------------------
+
+export type PullMode = "reset" | "ff-only";
+
+export interface PullPreview {
+	isRepo: boolean;
+	branch: string;
+	remote: string;
+	localHash: string;
+	localMessage: string;
+	remoteHash: string;
+	remoteMessage: string;
+	remoteDate: string;
+	ahead: number;
+	behind: number;
+	/** 当前工作区的全部变更（含未跟踪） */
+	changes: GitChange[];
+	/** 未跟踪文件：reset 不会动它们，勾选清理才会删 */
+	untracked: string[];
+	/** `git clean -fd` 会删掉的文件（不含 .gitignore / exclude 排除项） */
+	cleanable: string[];
+}
+
+export interface PullResult {
+	mode: PullMode;
+	from: string;
+	to: string;
+	/** 被覆盖掉的本地未提交改动数量 */
+	discardedChanges: number;
+	/** 被丢弃的本地提交数量 */
+	discardedCommits: number;
+	/** 保留下来的未跟踪文件数量 */
+	untrackedKept: number;
+	cleaned: string[];
+}
+
+function fetchError(e: unknown): AppError {
+	const raw = e instanceof Error ? e.message : String(e);
+	return new AppError("FETCH_FAILED", `连接远程仓库失败（网络 / 代理 / 权限）：${raw.slice(0, 260)}`, raw);
+}
+
+async function fetchOrigin(root: string): Promise<string> {
+	const info = await gitInfo(root);
+	if (!info.isRepo) throw new AppError("NOT_REPO", "当前文件夹不是 Git 仓库");
+	if (!info.remote) throw new AppError("NO_REMOTE", "未配置 origin 远端，无法重新拉取");
+	const g = git(root);
+	try { await g.raw(["fetch", "origin", "--prune"]); }
+	catch (e) { throw fetchError(e); }
+	const ref = `origin/${info.branch || "master"}`;
+	try { await g.revparse(["--verify", ref]); }
+	catch { throw new AppError("NO_REMOTE_BRANCH", `远端没有找到 ${ref} 分支`); }
+	return ref;
+}
+
+async function commitInfo(root: string, ref: string): Promise<{ hash: string; message: string; date: string }> {
+	const g = git(root);
+	try {
+		const hash = (await g.revparse(["--short", ref])).trim();
+		const out = (await g.raw(["log", "-1", "--pretty=%s%n%ci", ref])).trim().split("\n");
+		return { hash, message: out[0] ?? "", date: out[1] ?? "" };
+	} catch {
+		return { hash: "", message: "", date: "" };
+	}
+}
+
+/** 列出 clean -fd 会删的具体文件；非 dryRun 时执行清理并返回确实被删掉的文件 */
+async function cleanList(root: string, dryRun: boolean): Promise<string[]> {
+	const g = git(root);
+	const before = [...(await g.status()).not_added];
+	if (!dryRun) await g.raw(["clean", "-fd"]);
+	return dryRun ? before : before.filter((p) => !fs.existsSync(resolveInside(root, p)));
+}
+
+/** 检查远程版本：会执行一次 git fetch，返回本地与远端的差异概览 */
+export async function pullPreview(root: string): Promise<PullPreview> {
+	const empty: PullPreview = {
+		isRepo: false, branch: "", remote: "", localHash: "", localMessage: "",
+		remoteHash: "", remoteMessage: "", remoteDate: "", ahead: 0, behind: 0,
+		changes: [], untracked: [], cleanable: [],
+	};
+	const info = await gitInfo(root);
+	if (!info.isRepo || !info.remote) return { ...empty, isRepo: info.isRepo, branch: info.branch, remote: info.remote };
+	const ref = await fetchOrigin(root);
+	const g = git(root);
+	const [local, remote, status, statusInfo, cleanable] = await Promise.all([
+		commitInfo(root, "HEAD"), commitInfo(root, ref), g.status(), gitStatus(root), cleanList(root, true),
+	]);
+	let ahead = 0;
+	let behind = 0;
+	try {
+		const counts = (await g.raw(["rev-list", "--left-right", "--count", `HEAD...${ref}`])).trim().split(/\s+/);
+		ahead = Number(counts[0] ?? 0) || 0;
+		behind = Number(counts[1] ?? 0) || 0;
+	} catch { /* 无提交的新仓库 */ }
+	return {
+		isRepo: true,
+		branch: info.branch,
+		remote: info.remote,
+		localHash: local.hash, localMessage: local.message,
+		remoteHash: remote.hash, remoteMessage: remote.message, remoteDate: remote.date,
+		ahead, behind,
+		changes: statusInfo.changes,
+		untracked: [...status.not_added],
+		cleanable,
+	};
+}
+
+/**
+ * 重新拉取并覆盖本地版本。
+ * - reset：fetch 后 `reset --hard origin/<branch>`，丢弃本地提交与已跟踪文件改动，
+ *   与「放弃修改」不同，这是显式要求的「覆盖到线上版本」，因此带完整二次确认。
+ * - ff-only：只做快进合并，保留本地未提交改动，无法快进时报错不动文件。
+ * 默认不执行 `clean -fd`；仅当 cleanUntracked 为真才清理未跟踪文件，
+ * 且 git clean 不会触碰 .gitignore / .git/info/exclude 排除的文件。
+ */
+export async function gitPull(root: string, mode: PullMode, cleanUntracked = false): Promise<PullResult> {
+	const ref = await fetchOrigin(root);
+	const g = git(root);
+	const before = await commitInfo(root, "HEAD");
+	const after = await commitInfo(root, ref);
+	const status = await g.status();
+	const counts = (await g.raw(["rev-list", "--left-right", "--count", `HEAD...${ref}`])).trim().split(/\s+/);
+	const ahead = Number(counts[0] ?? 0) || 0;
+	const discardedChanges = status.modified.length + status.created.length + status.deleted.length
+		+ status.renamed.length + status.conflicted.length;
+
+	if (mode === "ff-only") {
+		try { await g.raw(["merge", "--ff-only", ref]); }
+		catch (e) {
+			throw new AppError("MERGE_FAILED", `无法快进合并（本地有未提交改动或存在分叉）：${(e instanceof Error ? e.message : String(e)).slice(0, 260)}`);
+		}
+	} else {
+		try { await g.raw(["reset", "--hard", ref]); }
+		catch (e) {
+			throw new AppError("RESET_FAILED", `覆盖失败（可能有未跟踪文件与远程版本冲突）：${(e instanceof Error ? e.message : String(e)).slice(0, 260)}`);
+		}
+	}
+	const cleaned = cleanUntracked && mode === "reset" ? await cleanList(root, false) : [];
+	const untrackedAfter = (await g.status()).not_added.length;
+	return {
+		mode,
+		from: before.hash,
+		to: after.hash,
+		discardedChanges,
+		discardedCommits: ahead,
+		untrackedKept: untrackedAfter,
+		cleaned,
+	};
+}
