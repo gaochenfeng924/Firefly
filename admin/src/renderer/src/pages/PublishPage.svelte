@@ -36,6 +36,7 @@
 	let pullMode = $state<"reset" | "ff-only">("reset");
 	let cleanUntracked = $state(false);
 	let pulling = $state(false);
+	let pullCard: HTMLDivElement;
 
 	let preview = $state<PreviewInfo>({ running: false, url: null, ready: false });
 	let path = $state("/");
@@ -235,6 +236,12 @@
 		} catch (e) { showError(e); } finally { busy = false; }
 	}
 
+	/** 页头快捷入口：滚到重新拉取卡片并立即检查远程 */
+	async function jumpToPull() {
+		pullCard?.scrollIntoView({ behavior: "smooth", block: "start" });
+		await checkPull();
+	}
+
 	/** 检查远程（会 fetch 一次），展示本地与线上部署版本的差异 */
 	async function checkPull() {
 		pulling = true;
@@ -286,7 +293,9 @@
 
 <div class="page-head">
 	<h2>预览与发布</h2><span class="desc">先在下方预览改动，再决定是否提交推送</span>
-	<div class="spacer"></div><button class="btn btn-sm" onclick={() => void refresh()}>刷新状态</button>
+	<div class="spacer"></div>
+	<button class="btn btn-sm" onclick={() => void jumpToPull()} disabled={pulling}>⟳ 重新拉取线上版本</button>
+	<button class="btn btn-sm" onclick={() => void refresh()}>刷新状态</button>
 </div>
 
 {#if env}
@@ -414,7 +423,7 @@
 	</div>
 {/if}
 
-<div class="card">
+<div class="card" id="pull-card" bind:this={pullCard}>
 	<h3>重新拉取线上版本</h3>
 	<div class="muted small" style="line-height: 1.7;">
 		从 origin 拉取仓库里<strong>已部署上线的版本</strong>，覆盖本地现有版本。适合「本地改乱了 / 想与线上保持一致」；需要联网访问远程仓库，不会改动线上站点本身。
