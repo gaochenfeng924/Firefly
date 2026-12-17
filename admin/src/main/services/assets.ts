@@ -137,6 +137,78 @@ export async function overview(root: string): Promise<AssetsOverview> {
 	};
 }
 
+export interface BrowserItem {
+	key: string;
+	name: string;
+	url: string;
+	preview: string;
+	/** 文件大小（字节）；远程图片或读不到的文件为 null */
+	size: number | null;
+	source: "upload" | "asset" | "remote";
+}
+
+export interface BrowserCollection {
+	id: string;
+	label: string;
+	description: string;
+	group: string;
+	multiple: boolean;
+	items: BrowserItem[];
+}
+
+export interface BrowserData {
+	collections: BrowserCollection[];
+	/** 「全部文件」视图：public/uploads 里的所有图片 */
+	library: BrowserItem[];
+}
+
+function sourceOf(value: string): BrowserItem["source"] {
+	if (/^https?:\/\//i.test(value) || value.startsWith("data:")) return "remote";
+	if (value.startsWith("/uploads/") || value.startsWith("/")) return "upload";
+	return "asset";
+}
+
+/** 本地文件才能拿到大小；远程图片与失效路径返回 null */
+function sizeOf(root: string, value: string): number | null {
+	if (sourceOf(value) === "remote") return null;
+	const rel = value.startsWith("/") ? `public${value}` : `src/${value}`;
+	try {
+		const stat = fs.statSync(resolveInside(root, rel));
+		return stat.isFile() ? stat.size : null;
+	} catch {
+		return null;
+	}
+}
+
+/** 供文件夹式页表使用：集合 = 配置项里正在生效的图片，library = uploads 里的全部文件 */
+export async function browser(root: string): Promise<BrowserData> {
+	const slots = await listSlots(root);
+	const collections: BrowserCollection[] = slots.map((slot) => ({
+		id: slot.id,
+		label: slot.label,
+		description: slot.description,
+		group: slot.group,
+		multiple: slot.multiple,
+		items: slot.values.map((value, i) => ({
+			key: `${slot.id}:${i}`,
+			name: path.basename(value) || value,
+			url: value,
+			preview: slot.previews[i] ?? "",
+			size: sizeOf(root, value),
+			source: sourceOf(value),
+		})),
+	}));
+	const library: BrowserItem[] = listMedia(root).map((i) => ({
+		key: `lib:${i.fileName}`,
+		name: i.fileName,
+		url: i.url,
+		preview: toPreview(root, i.url),
+		size: i.size,
+		source: "upload" as const,
+	}));
+	return { collections, library };
+}
+
 /** 上传本地图片并写入对应配置位；multiple 时默认追加，传 index 则替换该张 */
 export async function uploadToSlot(
 	root: string,

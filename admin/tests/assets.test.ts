@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { listSlots, removeSlotValue, setSlotValue, toPreview, uploadToSlot } from "../src/main/services/assets";
+import { browser, listSlots, removeSlotValue, setSlotValue, toPreview, uploadToSlot } from "../src/main/services/assets";
 import { loadConfig } from "../src/main/services/config/reader";
 import { valueAt } from "../src/main/services/config/schema";
 import { makeBlog, cleanupAll } from "./helpers";
@@ -84,5 +84,37 @@ describe("图片槽位服务", () => {
 		await removeSlotValue(root, "desktop", 0);
 		desktop = await valueOf(root, "src/config/backgroundWallpaper.ts", "backgroundWallpaper", ["src", "desktop"]);
 		expect(desktop).toEqual([]);
+	});
+
+	it("浏览器数据：集合视图列出当前生效图片，全部文件视图列出 uploads", async () => {
+		const { root, image } = setup();
+		const before = await browser(root);
+		expect(before.collections.length).toBeGreaterThan(4);
+		const avatar = before.collections.find((c) => c.id === "avatar");
+		expect(avatar?.items[0]?.name).toBe("head.avif");
+		expect(avatar?.items[0]?.source).toBe("asset");
+		expect(avatar?.items[0]?.size).toBeGreaterThan(0);
+		expect(avatar?.items[0]?.preview).toMatch(/^data:image\/avif;base64,/);
+		expect(before.library.length).toBe(0);
+
+		await uploadToSlot(root, "desktop", image);
+		const after = await browser(root);
+		const desktop = after.collections.find((c) => c.id === "desktop");
+		expect(desktop?.items.length).toBe(2);
+		expect(desktop?.items[1]?.source).toBe("upload");
+		expect(desktop?.items[1]?.url).toMatch(/^\/uploads\//);
+		expect(after.library.length).toBe(1);
+		expect(after.library[0].url).toBe(desktop?.items[1]?.url);
+		expect(after.library[0].size).toBeGreaterThan(0);
+		expect(after.library[0].preview).toMatch(/^data:image\/png;base64,/);
+	});
+
+	it("浏览器数据：远程图片标为 remote 且没有本地大小", async () => {
+		const { root } = setup();
+		await setSlotValue(root, "avatar", "https://example.com/me.png");
+		const item = (await browser(root)).collections.find((c) => c.id === "avatar")?.items[0];
+		expect(item?.source).toBe("remote");
+		expect(item?.size).toBeNull();
+		expect(item?.preview).toBe("https://example.com/me.png");
 	});
 });

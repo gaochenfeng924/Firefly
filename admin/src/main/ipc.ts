@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { BrowserWindow, app, dialog, ipcMain, shell } from "electron";
-import { overview as assetsOverview, removeSlotValue, setSlotValue, uploadToSlot } from "./services/assets";
+import { browser as assetsBrowser, overview as assetsOverview, removeSlotValue, setSlotValue, uploadToSlot } from "./services/assets";
 import { getStats } from "./services/dashboard";
 import { createDynamic, deleteDynamic, getDynamic, listDynamics, updateDynamic } from "./services/dynamics";
 import { getFriends, saveFriends, saveFriendsPage } from "./services/friends";
@@ -179,6 +179,7 @@ export function registerIpc(): void {
 
 	// ---- 图片资源 ----
 	handle("assets:overview", () => assetsOverview(root()));
+	handle("assets:browser", () => assetsBrowser(root()));
 	handle("assets:upload", (slot, filePath, index) =>
 		uploadToSlot(root(), String(slot), String(filePath), index === undefined || index === null ? undefined : Number(index)),
 	);

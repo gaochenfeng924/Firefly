@@ -5,6 +5,7 @@
 	import Dashboard from "./pages/Dashboard.svelte";
 	import DynamicEditor from "./pages/DynamicEditor.svelte";
 	import DynamicList from "./pages/DynamicList.svelte";
+	import FileBrowser from "./pages/FileBrowser.svelte";
 	import ImageManager from "./pages/ImageManager.svelte";
 	import MediaLibrary from "./pages/MediaLibrary.svelte";
 	import PostEditor from "./pages/PostEditor.svelte";
@@ -18,6 +19,8 @@
 	let editingDynamic = $state<string | null>(null);
 	let showLogs = $state(false);
 	let starting = $state(true);
+	let fileSlot = $state<string | null>(null);
+	let filesFrom = $state("images");
 
 	const NAV = [
 		{ id: "dashboard", label: "仪表盘", icon: "▤" },
@@ -77,6 +80,17 @@
 		appState.project = null;
 		navigate("dashboard");
 	}
+	/** 打开文件夹式图片页表；slot 为 null 时是「全部文件」视图 */
+	function openFiles(slot: string | null) {
+		filesFrom = appState.page === "files" ? "images" : appState.page;
+		fileSlot = slot;
+		appState.page = "files";
+		editingPost = null;
+		editingDynamic = null;
+	}
+	function closeFiles() {
+		navigate(filesFrom === "files" ? "images" : filesFrom);
+	}
 </script>
 
 {#if starting}
@@ -104,7 +118,7 @@
 				{#each NAV as item}
 					<button
 						class="nav-item"
-						class:active={appState.page === item.id}
+						class:active={appState.page === item.id || (appState.page === "files" && item.id === "images")}
 						onclick={() => navigate(item.id)}
 					>
 						<span>{item.icon}</span><span>{item.label}</span>
@@ -136,11 +150,13 @@
 					{:else if appState.page === "media"}
 						<MediaLibrary />
 					{:else if appState.page === "images"}
-						<ImageManager />
+						<ImageManager onOpenFiles={openFiles} />
+					{:else if appState.page === "files"}
+						<FileBrowser initialSlot={fileSlot} onClose={closeFiles} />
 					{:else if appState.page === "settings"}
 						<SettingsPage />
 					{:else if appState.page === "publish"}
-						<PublishPage />
+						<PublishPage onOpenFiles={openFiles} />
 					{/if}
 				</div>
 				{#if showLogs}

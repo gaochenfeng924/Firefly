@@ -3,6 +3,8 @@
 	import { ipc, type GitStatus } from "../lib/ipc";
 	import { appState, notify, showError } from "../lib/stores.svelte";
 
+	let { onOpenFiles }: { onOpenFiles: (slot: string | null) => void } = $props();
+
 	interface EnvInfo { node: string; pnpm: string; nodeOk: boolean; pnpmOk: boolean; hasNodeModules: boolean }
 	interface PreviewInfo { running: boolean; url: string | null; ready: boolean }
 	interface WebviewEl extends HTMLElement {
@@ -280,6 +282,12 @@
 				<div class="muted small" style="margin-top: 8px;">启动后改动会实时反映在这里，不会影响线上站点</div>
 			</div>
 		{/if}
+	</div>
+	<div class="btn-row" style="margin-top: 12px;">
+		<button class="btn btn-primary" onclick={() => onOpenFiles("desktop")}>🖼 管理主页图片</button>
+		<button class="btn" onclick={() => onOpenFiles("mobile")}>管理手机壁纸</button>
+		<button class="btn" onclick={() => onOpenFiles(null)}>管理全部图片</button>
+		<span class="muted small" style="margin-left: 6px;">点开是文件夹式页表，往里拖图片就能新增</span>
 	</div>
 	<div class="muted small" style="margin-top: 10px; line-height: 1.7;">
 		提示：预览读取的是磁盘上的文件，未保存的编辑不会显示；文章编辑器里可用「保存并预览」直接跳到对应文章页。草稿文章若被主题过滤，预览可能显示 404。

@@ -81,6 +81,7 @@ const firefly = {
 	},
 	assets: {
 		overview: () => invoke("assets:overview"),
+		browser: () => invoke("assets:browser"),
 		upload: (slot: string, filePath: string, index?: number) => invoke("assets:upload", slot, filePath, index),
 		setValue: (slot: string, value: string, index?: number) => invoke("assets:setValue", slot, value, index),
 		remove: (slot: string, index: number) => invoke("assets:remove", slot, index),
