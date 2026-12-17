@@ -26,19 +26,27 @@ export function plain(value: unknown, seen?: WeakSet<object>, depth = 0): unknow
 	return out;
 }
 
-/** 惰性包装 contextBridge API：所有命名空间方法在调用前净化参数 */
+/**
+ * 用普通对象包装 contextBridge API（不能用 Proxy 包 source）：
+ * Electron 暴露的属性是不可配置、不可写的数据属性，Proxy 的 get 返回新值会触发
+ * 代理不变量错误，导致所有按钮失效。
+ */
 export function wrapApi(source: FireflyApi): FireflyApi {
-	return new Proxy(source, {
-		get(target, key) {
-			const ns = Reflect.get(target, key);
-			if (ns === null || typeof ns !== "object") return ns;
-			return new Proxy(ns, {
-				get(nsTarget, method) {
-					const fn = Reflect.get(nsTarget, method);
-					if (typeof fn !== "function") return fn;
-					return (...args: unknown[]) => fn.apply(nsTarget, args.map((a) => plain(a)));
-				},
-			});
-		},
-	}) as FireflyApi;
+	const wrapped: Record<string, unknown> = {};
+	for (const [name, ns] of Object.entries(source)) {
+		if (ns === null || typeof ns !== "object") {
+			wrapped[name] = ns;
+			continue;
+		}
+		const methods: Record<string, unknown> = {};
+		for (const [key, fn] of Object.entries(ns)) {
+			methods[key] = typeof fn === "function"
+				? (...args: unknown[]) => fn.apply(ns, args.map((a) => plain(a)))
+				: fn;
+		}
+		wrapped[name] = methods;
+	}
+	// contextBridge 万一不可枚举，退回原对象（preload 侧仍有第二道净化）
+	if (Object.keys(wrapped).length === 0) return source;
+	return wrapped as unknown as FireflyApi;
 }

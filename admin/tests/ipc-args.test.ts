@@ -59,6 +59,31 @@ describe("渲染层 API 参数净化", () => {
 		const payload = { "profileConfig.techStack": values.techStack };
 		expect(() => structuredClone(payload)).toThrow();
 	});
+
+	it("contextBridge 式不可配置属性可安全包装且仍净化参数", async () => {
+		// 复现 Electron exposeInMainWorld：不可配置、不可写、可枚举的数据属性
+		const projectNs: Record<string, unknown> = {};
+		Object.defineProperty(projectNs, "select", {
+			enumerable: true, configurable: false, writable: false,
+			value: () => Promise.resolve({ ok: true, data: "E:/blog" }),
+		});
+		let captured: unknown = null;
+		Object.defineProperty(projectNs, "validate", {
+			enumerable: true, configurable: false, writable: false,
+			value: (p: unknown) => { captured = p; return Promise.resolve({ ok: true }); },
+		});
+		const source: Record<string, unknown> = {};
+		Object.defineProperty(source, "project", {
+			enumerable: true, configurable: false, writable: false, value: projectNs,
+		});
+
+		const api = wrapApi(source as never);
+		await expect(api.project.select()).resolves.toEqual({ ok: true, data: "E:/blog" });
+		const values = reactive({ techStack: [{ icon: "x", name: "X" }] });
+		await api.project.validate(values.techStack as never);
+		expect(captured).toEqual([{ icon: "x", name: "X" }]);
+		expect(() => structuredClone(captured)).not.toThrow();
+	});
 });
 
 describe("添加技术栈端到端", () => {
