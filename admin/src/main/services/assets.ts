@@ -3,7 +3,7 @@ import path from "node:path";
 import { valueAt } from "./config/schema";
 import { loadConfig } from "./config/reader";
 import { updateConfig } from "./config/writer";
-import { listMedia, uploadMedia, type MediaItem } from "./media";
+import { findReferences, listMedia, uploadMedia, type MediaItem } from "./media";
 import { AppError, resolveInside } from "./types";
 
 /** 一张可管理的图片位：对应某个配置文件里的一条路径 */
@@ -264,4 +264,94 @@ export async function removeSlotValue(root: string, slotId: string, index: numbe
 		await updateConfig(root, def.file, def.exportName, [{ path: def.path, value: "" }]);
 	}
 	return true;
+}
+
+/** 批量移出集合：倒序删除，避免索引漂移；返回实际移除数量 */
+export async function removeSlotValues(root: string, slotId: string, indices: number[]): Promise<number> {
+	const def = defOf(slotId);
+	const current = asStrings(await rawAt(root, def), def.multiple);
+	const unique = [...new Set(indices)]
+		.filter((i) => Number.isInteger(i) && i >= 0 && i < current.length)
+		.sort((a, b) => b - a);
+	if (!unique.length) return 0;
+	for (const i of unique) await removeSlotValue(root, slotId, i);
+	return unique.length;
+}
+
+/** 删除前检查：每个 uploads 文件被哪些文章 / 配置引用 */
+export function deletionRefs(root: string, fileNames: string[]): Record<string, string[]> {
+	const out: Record<string, string[]> = {};
+	for (const name of new Set(fileNames.map(String))) {
+		if (!/^[\w.-]+$/.test(name) || name.includes("..")) continue;
+		out[name] = findReferences(root, name);
+	}
+	return out;
+}
+
+/** 删除某张上传图片时，自动把配置集合里指向它的条目也清掉，避免留下破图 */
+async function cleanupSlotReferences(root: string, url: string): Promise<string[]> {
+	const cleaned: string[] = [];
+	for (const def of IMAGE_SLOTS) {
+		let values: string[] = [];
+		try { values = asStrings(await rawAt(root, def), def.multiple); }
+		catch { continue; }
+		const hits = values
+			.map((v, i) => (v === url ? i : -1))
+			.filter((i) => i >= 0)
+			.sort((a, b) => b - a);
+		for (const i of hits) {
+			try {
+				await removeSlotValue(root, def.id, i);
+				cleaned.push(`${def.label}${def.multiple ? ` 第${i + 1}张` : ""}`);
+			} catch { /* 单个槽位写失败不影响其它槽位与文件删除 */ }
+		}
+	}
+	return cleaned;
+}
+
+export interface DeleteFilesResult {
+	removed: string[];
+	/** 自动从配置集合里清掉的引用说明 */
+	cleaned: string[];
+	/** 仍存在的引用（文章正文等），删除后会显示破图，需要用户自行处理 */
+	remaining: Record<string, string[]>;
+}
+
+/**
+ * 把 public/uploads 里的图片移入系统回收站（可恢复），并同步清理配置集合中的引用。
+ * trash 回调由主进程注入（Electron shell.trashItem），服务层保持纯 Node 可测试。
+ */
+export async function deleteLibraryFiles(
+	root: string,
+	fileNames: string[],
+	trash: (file: string) => Promise<void>,
+): Promise<DeleteFilesResult> {
+	const dir = resolveInside(root, "public/uploads");
+	const targets: { name: string; file: string }[] = [];
+	for (const name of new Set(fileNames.map(String))) {
+		if (!/^[\w.-]+$/.test(name) || name.includes("..")) {
+			throw new AppError("BAD_NAME", `文件名不合法：${name}`);
+		}
+		const file = resolveInside(dir, name);
+		if (!fs.existsSync(file) || !fs.statSync(file).isFile()) {
+			throw new AppError("NOT_FOUND", `图片不存在：${name}`);
+		}
+		targets.push({ name, file });
+	}
+	if (!targets.length) throw new AppError("EMPTY", "没有可删除的图片");
+
+	const cleaned: string[] = [];
+	const remaining: Record<string, string[]> = {};
+	// 先清理配置引用，再移动文件：即使回收站操作失败，也不会留下指向已删文件的配置
+	for (const t of targets) {
+		cleaned.push(...await cleanupSlotReferences(root, `/uploads/${t.name}`));
+		const left = findReferences(root, t.name);
+		if (left.length) remaining[t.name] = left;
+	}
+	const removed: string[] = [];
+	for (const t of targets) {
+		await trash(t.file);
+		removed.push(t.name);
+	}
+	return { removed, cleaned, remaining };
 }

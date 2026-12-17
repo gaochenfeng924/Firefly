@@ -1,7 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { BrowserWindow, app, dialog, ipcMain, shell } from "electron";
-import { browser as assetsBrowser, overview as assetsOverview, removeSlotValue, setSlotValue, uploadToSlot } from "./services/assets";
+import {
+	browser as assetsBrowser, deleteLibraryFiles, deletionRefs,
+	overview as assetsOverview, removeSlotValue, removeSlotValues, setSlotValue, uploadToSlot,
+} from "./services/assets";
 import { getStats } from "./services/dashboard";
 import { createDynamic, deleteDynamic, getDynamic, listDynamics, updateDynamic } from "./services/dynamics";
 import { getFriends, saveFriends, saveFriendsPage } from "./services/friends";
@@ -187,6 +190,20 @@ export function registerIpc(): void {
 		setSlotValue(root(), String(slot), String(value), index === undefined || index === null ? undefined : Number(index)),
 	);
 	handle("assets:remove", (slot, index) => removeSlotValue(root(), String(slot), Number(index)));
+	handle("assets:removeMany", (slot, indices) =>
+		removeSlotValues(root(), String(slot), Array.isArray(indices) ? (indices as unknown[]).map(Number) : []),
+	);
+	handle("assets:references", (names) =>
+		deletionRefs(root(), Array.isArray(names) ? (names as unknown[]).map(String) : []),
+	);
+	// 删除图片走系统回收站（可恢复），并自动清理配置集合里的引用
+	handle("assets:deleteFiles", (names) =>
+		deleteLibraryFiles(
+			root(),
+			Array.isArray(names) ? (names as unknown[]).map(String) : [],
+			(file) => shell.trashItem(file),
+		),
+	);
 	handle("assets:pickFile", async () => {
 		const res = await dialog.showOpenDialog({
 			properties: ["openFile"],

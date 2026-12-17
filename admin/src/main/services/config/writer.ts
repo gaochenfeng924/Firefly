@@ -86,18 +86,26 @@ function simpleDiff(before: string, after: string): string {
 	return out.slice(0, 200).join("\n");
 }
 
+interface RemovalRecord {
+	index: number;
+	parentPath: (string | number)[];
+	/** 删除前父数组的长度；删除对象属性时为 null */
+	parentLength: number | null;
+}
+
 function applyUpdates(
 	sf: ReturnType<Project["createSourceFile"]>,
 	exportName: string,
 	updates: ConfigUpdate[],
-): ObjectLiteralExpression {
+): { root: ObjectLiteralExpression; removals: RemovalRecord[] } {
 	const decl = sf.getVariableDeclarations().find((d) => d.getName() === exportName);
 	const init = decl?.getInitializer();
 	if (!init || !Node.isObjectLiteralExpression(unwrap(init))) {
 		throw new AppError("CONFIG_AST", `未找到 ${exportName} 的对象字面量`);
 	}
 	const rootObj = unwrap(init) as ObjectLiteralExpression;
-	for (const u of updates) {
+	const removals: RemovalRecord[] = [];
+	for (const [index, u] of updates.entries()) {
 		if (u.path.length === 0) throw new AppError("CONFIG_PATH", "配置路径不能为空");
 		const parentSegs = u.path.slice(0, -1);
 		const last = u.path[u.path.length - 1];
@@ -111,7 +119,10 @@ function applyUpdates(
 		if (Node.isObjectLiteralExpression(p)) {
 			const prop = p.getProperty(String(last));
 			if (u.remove) {
-				if (prop) prop.remove();
+				if (prop) {
+					prop.remove();
+					removals.push({ index, parentPath: parentSegs, parentLength: null });
+				}
 				continue;
 			}
 			const text = serialize(u.value);
@@ -122,7 +133,10 @@ function applyUpdates(
 			if (typeof last !== "number") throw new AppError("CONFIG_PATH", "数组路径最后一段必须是索引");
 			const elements = p.getElements();
 			if (u.remove) {
-				if (elements[last]) p.removeElement(last);
+				if (elements[last]) {
+					p.removeElement(last);
+					removals.push({ index, parentPath: parentSegs, parentLength: elements.length });
+				}
 			} else if (elements[last]) {
 				elements[last].replaceWithText(serialize(u.value));
 			} else {
@@ -132,7 +146,7 @@ function applyUpdates(
 			throw new AppError("CONFIG_PATH", `无法在 ${p.getKindName()} 上设置属性`);
 		}
 	}
-	return rootObj;
+	return { root: rootObj, removals };
 }
 
 /**
@@ -150,7 +164,7 @@ export async function updateConfig(
 	const oldText = fs.readFileSync(file, "utf8");
 	const project = new Project({ useInMemoryFileSystem: true, compilerOptions: { allowJs: true } });
 	const sf = project.createSourceFile(path.basename(file), oldText, { overwrite: true });
-	applyUpdates(sf, exportName, updates);
+	const { removals } = applyUpdates(sf, exportName, updates);
 	let newText = sf.getFullText();
 	// ts-morph 会保留原始格式，仅去掉尾部多余空行差异
 	if (!newText.endsWith("\n") && oldText.endsWith("\n")) newText += "\n";
@@ -160,10 +174,29 @@ export async function updateConfig(
 	try {
 		fs.writeFileSync(tmp, newText, "utf8");
 		const check = readObjectLiteral(tmp, exportName);
-		for (const u of updates) {
+		const recs = new Map(removals.map((r) => [r.index, r]));
+		const groups = new Map<string, { before: number; count: number }>();
+		for (const r of removals) {
+			if (r.parentLength === null) continue;
+			const key = r.parentPath.join(".");
+			const g = groups.get(key) ?? { before: r.parentLength, count: 0 };
+			g.before = Math.max(g.before, r.parentLength);
+			g.count++;
+			groups.set(key, g);
+		}
+		for (const [index, u] of updates.entries()) {
 			const actual = valueAt(check, u.path);
 			if (u.remove) {
-				if (actual !== undefined && actual !== null) {
+				const rec = recs.get(index);
+				if (!rec) continue; // 目标原本就不存在，无需校验
+				if (rec.parentLength !== null) {
+					// 数组元素删除后索引会前移，按「父数组长度减少了多少」校验才准确
+					const g = groups.get(rec.parentPath.join("."));
+					const parent = valueAt(check, rec.parentPath);
+					if (!g || !Array.isArray(parent) || parent.length !== g.before - g.count) {
+						throw new AppError("CONFIG_VERIFY", `删除校验失败：${u.path.join(".")}`);
+					}
+				} else if (actual !== undefined && actual !== null) {
 					throw new AppError("CONFIG_VERIFY", `删除校验失败：${u.path.join(".")}`);
 				}
 			} else if (JSON.stringify(actual ?? null) !== JSON.stringify(u.value ?? null)) {

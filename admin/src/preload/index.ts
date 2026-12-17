@@ -85,6 +85,9 @@ const firefly = {
 		upload: (slot: string, filePath: string, index?: number) => invoke("assets:upload", slot, filePath, index),
 		setValue: (slot: string, value: string, index?: number) => invoke("assets:setValue", slot, value, index),
 		remove: (slot: string, index: number) => invoke("assets:remove", slot, index),
+		removeMany: (slot: string, indices: number[]) => invoke("assets:removeMany", slot, indices),
+		references: (names: string[]) => invoke("assets:references", names),
+		deleteFiles: (names: string[]) => invoke("assets:deleteFiles", names),
 		pickFile: () => invoke("assets:pickFile"),
 	},
 	files: {

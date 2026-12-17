@@ -1,7 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { browser, listSlots, removeSlotValue, setSlotValue, toPreview, uploadToSlot } from "../src/main/services/assets";
+import {
+	browser, deleteLibraryFiles, deletionRefs, listSlots,
+	removeSlotValue, removeSlotValues, setSlotValue, toPreview, uploadToSlot,
+} from "../src/main/services/assets";
 import { loadConfig } from "../src/main/services/config/reader";
 import { valueAt } from "../src/main/services/config/schema";
 import { makeBlog, cleanupAll } from "./helpers";
@@ -116,5 +119,50 @@ describe("图片槽位服务", () => {
 		expect(item?.source).toBe("remote");
 		expect(item?.size).toBeNull();
 		expect(item?.preview).toBe("https://example.com/me.png");
+	});
+});
+
+describe("图片删除", () => {
+	it("批量移出集合：倒序删除多张，不会因索引漂移删错", async () => {
+		const { root, image } = setup();
+		await uploadToSlot(root, "desktop", image);
+		await uploadToSlot(root, "desktop", image);
+		const n = await removeSlotValues(root, "desktop", [0, 2]);
+		expect(n).toBe(2);
+		const desktop = await valueOf(root, "src/config/backgroundWallpaper.ts", "backgroundWallpaper", ["src", "desktop"]);
+		expect(desktop).toHaveLength(1);
+		expect((desktop as string[])[0]).toMatch(/^\/uploads\//);
+	});
+
+	it("删除上传图片：自动清理配置引用，移入回收站，并报告文章里的剩余引用", async () => {
+		const { root, image } = setup();
+		await uploadToSlot(root, "avatar", image);
+		const url = await valueOf(root, "src/config/profileConfig.ts", "profileConfig", ["avatar"]);
+		const name = path.basename(String(url));
+		expect(deletionRefs(root, [name])[name]).toContain("src/config/profileConfig.ts");
+
+		fs.mkdirSync(path.join(root, "src/content/posts"), { recursive: true });
+		fs.writeFileSync(path.join(root, "src/content/posts/demo.md"), `![图](${url})\n`, "utf8");
+		const trashDir = path.join(root, ".trash-test");
+		fs.mkdirSync(trashDir, { recursive: true });
+
+		const res = await deleteLibraryFiles(root, [name], async (file) => {
+			fs.renameSync(file, path.join(trashDir, path.basename(file)));
+		});
+		expect(res.removed).toEqual([name]);
+		expect(res.cleaned.join(" ")).toContain("头像");
+		expect(await valueOf(root, "src/config/profileConfig.ts", "profileConfig", ["avatar"])).toBe("");
+		expect(fs.existsSync(path.join(root, "public/uploads", name))).toBe(false);
+		expect(fs.existsSync(path.join(trashDir, name))).toBe(true);
+		expect(res.remaining[name]).toContain("src/content/posts/demo.md");
+		expect(res.remaining[name]).not.toContain("src/config/profileConfig.ts");
+		expect((await browser(root)).library).toHaveLength(0);
+	});
+
+	it("拒绝删除不存在或名字不合法的上传图片", async () => {
+		const { root } = setup();
+		const trash = async () => {};
+		await expect(deleteLibraryFiles(root, ["../evil.png"], trash)).rejects.toThrow(/文件名不合法/);
+		await expect(deleteLibraryFiles(root, ["nope.png"], trash)).rejects.toThrow(/图片不存在/);
 	});
 });
