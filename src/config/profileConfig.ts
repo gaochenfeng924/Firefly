@@ -77,10 +77,6 @@ export const profileConfig: ProfileConfig = {
       {
         "icon": "fa7-brands:obsidian",
         "name": "Obsidian"
-      },
-      {
-        "icon": "simple-icons:fastapi",
-        "name": "FastAPI"
       }
     ],
 
