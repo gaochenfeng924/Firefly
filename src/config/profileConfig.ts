@@ -9,7 +9,7 @@ export const profileConfig: ProfileConfig = {
 	avatar: "/uploads/1797487371661-jc5qgd.png",
 
 	// 名字
-	name: "晨小岚",
+	name: "晚枫",
 
 	// 个人签名
 	bio: "自强、自律、自学，奋发向上",

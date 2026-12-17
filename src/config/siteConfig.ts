@@ -6,25 +6,25 @@ const SITE_LANG = "zh_CN";
 
 export const siteConfig: SiteConfig = {
 	// 站点标题
-	title: "晨小岚的博客",
+	title: "晚枫的博客",
 
 	// 站点副标题
-	subtitle: "晨小岚的个人博客，记录生活点滴，分享技术经验。",
+	subtitle: "晚枫的个人博客，记录生活点滴，分享技术经验。",
 
 	// 站点 URL
 	site_url: "https://chenxiaolan.cc.cd",
 
 	// 站点描述
 	description:
-		"晨小岚的秘密空间是一个记录生活点滴和分享技术经验的个人博客网站。",
+		"晚枫的秘密空间是一个记录生活点滴和分享技术经验的个人博客网站。",
 
 	// 站点关键词
 	keywords: [
-		"晨小岚",
-		"博客",
-		"技术博客",
-		"静态博客",
-	],
+      "晚枫",
+      "博客",
+      "技术博客",
+      "静态博客"
+    ],
 
 	// 主题色
 	themeColor: {
@@ -74,7 +74,7 @@ export const siteConfig: SiteConfig = {
 			alt: "🍀",
 		},
 		// 导航栏标题
-		title: "晨小岚的博客",
+		title: "晚枫的博客",
 		// 全宽导航栏，导航栏是否占满屏幕宽度
 		widthFull: false,
 		// 导航菜单对齐方式，left：左对齐，center：居中

@@ -5,7 +5,7 @@ export const announcementConfig: AnnouncementConfig = {
 	title: "公告",
 
 	// 公告内容
-	content: "我的第一个博客成功上线！！！",
+	content: "考研的目的到底是什么？",
 
 	// 是否允许用户关闭公告
 	closable: true,
