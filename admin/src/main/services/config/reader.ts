@@ -10,13 +10,16 @@ export interface ConfigLoadResult {
 	source: "jiti" | "ast";
 }
 
-let jitiInstance: ReturnType<typeof createJiti> | null = null;
+interface CacheEntry {
+	stamp: string;
+	result: ConfigLoadResult;
+}
 
-function jiti() {
-	if (!jitiInstance) {
-		jitiInstance = createJiti(pathToFileURL(__filename).href);
-	}
-	return jitiInstance;
+/** 按文件内容修改时间/大小失效的读取缓存，避免 jiti 模块缓存返回旧值 */
+const cache = new Map<string, CacheEntry>();
+
+export function invalidateConfigCache(): void {
+	cache.clear();
 }
 
 /** 用 ts-morph 从源码 AST 提取导出字面量（不执行代码，作为 jiti 失败时的降级） */
@@ -59,30 +62,48 @@ function literalValue(node: Node): unknown {
 		return literalValue(node.getExpression());
 	}
 	if (Node.isIdentifier(node) && node.getText() === "undefined") return undefined;
-	// 无法静态求值的表达式返回字符串占位，避免误判
+	// 无法静态求值的表达式返回 undefined，避免误判
 	return undefined;
 }
 
-/** 加载 src/config/<file> 中 exportName 的当前值 */
+/** AST 结果里若含无法静态求值的表达式，则说明该文件需要 jiti 执行 */
+function hasUnresolved(value: unknown): boolean {
+	if (value === undefined) return true;
+	if (Array.isArray(value)) return value.some(hasUnresolved);
+	if (value && typeof value === "object") return Object.values(value).some(hasUnresolved);
+	return false;
+}
+
+/** 加载 src/config/<file> 中 exportName 的当前值；文件被修改后自动重新加载 */
 export async function loadConfig(root: string, relFile: string, exportName: string): Promise<ConfigLoadResult> {
 	const file = resolveInside(root, relFile);
 	if (!fs.existsSync(file)) throw new AppError("NOT_FOUND", `配置文件不存在：${relFile}`);
+	const stat = fs.statSync(file);
+	const key = `${file}|${exportName}`;
+	const stamp = `${stat.mtimeMs}|${stat.size}`;
+	const hit = cache.get(key);
+	if (hit && hit.stamp === stamp) return hit.result;
+
+	let result: ConfigLoadResult | null = null;
+	// 优先 AST：每次读磁盘、无 ESM 模块缓存、不执行配置代码
 	try {
-		const mod = (await jiti().import(pathToFileURL(file).href)) as Record<string, unknown>;
-		const value = mod?.[exportName];
-		if (value === undefined) throw new Error(`导出 ${exportName} 不存在`);
-		return { value, source: "jiti" };
-	} catch (e) {
+		const value = readObjectLiteral(file, exportName);
+		if (!hasUnresolved(value)) result = { value, source: "ast" };
+	} catch {
+		/* 非纯字面量导出，交给 jiti 求值 */
+	}
+	if (!result) {
 		try {
-			return { value: readObjectLiteral(file, exportName), source: "ast" };
-		} catch (astError) {
-			throw new AppError(
-				"CONFIG_READ",
-				`读取配置 ${relFile} 失败`,
-				[e instanceof Error ? e.message : String(e), astError instanceof Error ? astError.message : String(astError)].join(" | "),
-			);
+			const mod = (await createJiti(pathToFileURL(__filename).href).import(pathToFileURL(file).href)) as Record<string, unknown>;
+			const value = mod?.[exportName];
+			if (value === undefined) throw new Error(`导出 ${exportName} 不存在`);
+			result = { value, source: "jiti" };
+		} catch (e) {
+			throw new AppError("CONFIG_READ", `读取配置 ${relFile} 失败`, e instanceof Error ? e.message : String(e));
 		}
 	}
+	cache.set(key, { stamp, result });
+	return result;
 }
 
 export function configFiles(root: string): string[] {

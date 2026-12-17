@@ -34,6 +34,7 @@ export interface ConfigField {
 	min?: number;
 	max?: number;
 	step?: number;
+	itemFields?: { key: string; label: string; type: string; help?: string }[];
 }
 
 export interface ConfigGroup {

@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from "electron";
+import { contextBridge, ipcRenderer, webUtils } from "electron";
 
 const invoke = (channel: string, ...args: unknown[]) => ipcRenderer.invoke(channel, ...args);
 
@@ -77,6 +77,17 @@ const firefly = {
 		build: () => invoke("process:build"),
 		status: () => invoke("process:status"),
 		previewInfo: () => invoke("process:previewInfo"),
+	},
+	assets: {
+		overview: () => invoke("assets:overview"),
+		upload: (slot: string, filePath: string, index?: number) => invoke("assets:upload", slot, filePath, index),
+		setValue: (slot: string, value: string, index?: number) => invoke("assets:setValue", slot, value, index),
+		remove: (slot: string, index: number) => invoke("assets:remove", slot, index),
+		pickFile: () => invoke("assets:pickFile"),
+	},
+	files: {
+		// Electron 45 起 File.path 已废弃，必须用 webUtils 取拖拽文件的本地路径
+		pathFor: (file: unknown) => webUtils.getPathForFile(file as Parameters<typeof webUtils.getPathForFile>[0]),
 	},
 	shell: {
 		openPath: (p: string) => invoke("shell:openPath", p),

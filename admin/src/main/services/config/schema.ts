@@ -8,8 +8,16 @@ export type FieldType =
 	| "select"
 	| "color-hue"
 	| "string[]"
+	| "lines"
 	| "image"
 	| "object-list";
+
+export interface ItemField {
+	key: string;
+	label: string;
+	type: "string" | "text" | "boolean" | "number" | "image";
+	help?: string;
+}
 
 export interface ConfigField {
 	key: string;
@@ -24,6 +32,8 @@ export interface ConfigField {
 	min?: number;
 	max?: number;
 	step?: number;
+	/** object-list 类型里每个条目的字段定义 */
+	itemFields?: ItemField[];
 }
 
 export interface ConfigGroup {
@@ -214,6 +224,198 @@ export const CONFIG_GROUPS: ConfigGroup[] = [
 		[["bannerCarouselSwitchable"], "壁纸轮播", "boolean"],
 		[["sakuraSwitchable"], "樱花特效", "boolean"],
 	], "控制站点前台「显示设置」面板中哪些开关对用户可见"),
+
+	// ---------- 主页图片 / 壁纸 / 横幅 ----------
+	group("wallpaper", "壁纸与主页横幅", "backgroundWallpaper.ts", "backgroundWallpaper", [
+		[["mode"], "壁纸模式", "select", undefined, { options: select("banner", "fullscreen", "overlay", "none") }],
+		[["playerEnable"], "启用背景视频按钮", "boolean"],
+		[["src", "desktop"], "桌面壁纸路径列表", "lines", "每行一个路径，可填远程 URL、public 路径或 src 相对路径；图片上传请用「图片与外观」页", { default: [] }],
+		[["src", "mobile"], "移动端壁纸路径列表", "lines", "每行一个路径", { default: [] }],
+		[["src", "playerUrl"], "背景视频地址列表", "lines", "每行一个视频地址", { default: [] }],
+		[["common", "dimOpacity"], "壁纸遮罩暗度", "number", "0–1，越大越暗", { min: 0, max: 1, step: 0.01 }],
+		[["common", "playerMode"], "多视频播放模式", "select", undefined, { options: select("order", "random") }],
+		[["common", "homeText", "enable"], "启用横幅文字", "boolean"],
+		[["common", "homeText", "title"], "横幅主标题", "string"],
+		[["common", "homeText", "titleSize"], "主标题字号", "string", "CSS 字号，如 4.5rem"],
+		[["common", "homeText", "subtitle"], "横幅副标题", "lines", "每行一条；打字机开启时循环显示，关闭时随机显示一条", { default: [] }],
+		[["common", "homeText", "subtitleSize"], "副标题字号", "string"],
+		[["common", "homeText", "typewriter", "enable"], "打字机效果", "boolean"],
+		[["common", "homeText", "typewriter", "speed"], "打字速度（毫秒）", "number", { min: 10, max: 1000 }],
+		[["common", "homeText", "typewriter", "deleteSpeed"], "删除速度（毫秒）", "number", { min: 10, max: 1000 }],
+		[["common", "homeText", "typewriter", "pauseTime"], "停顿时间（毫秒）", "number", { min: 0, max: 20000 }],
+		[["common", "postInfo", "mode"], "文章横幅信息", "select", undefined, { options: select("description", "meta") }],
+		[["common", "navbar", "transparentMode"], "导航栏透明模式", "select", undefined, { options: select("semi", "full", "semifull") }],
+		[["common", "navbar", "enableBlur"], "导航栏毛玻璃", "boolean"],
+		[["common", "navbar", "blur"], "毛玻璃模糊度", "number", { min: 0, max: 40 }],
+		[["common", "waves", "enable", "desktop"], "桌面端水波纹", "boolean"],
+		[["common", "waves", "enable", "mobile"], "移动端水波纹", "boolean"],
+		[["common", "gradient", "enable", "desktop"], "桌面端渐变过渡", "boolean"],
+		[["common", "gradient", "enable", "mobile"], "移动端渐变过渡", "boolean"],
+		[["common", "gradient", "height"], "渐变高度", "string", "如 10%"],
+		[["common", "carousel", "enable"], "启用壁纸轮播", "boolean"],
+		[["common", "carousel", "interval"], "轮播间隔（毫秒）", "number", { min: 500, max: 60000 }],
+		[["common", "carousel", "transitionEffect"], "轮播过渡效果", "select", undefined, { options: select("fade", "zoom", "slide", "kenburns") }],
+		[["banner", "position"], "横幅图片位置", "string", "CSS object-position，如 center / 0% 20%"],
+		[["overlay", "zIndex"], "覆盖层层级", "number"],
+		[["overlay", "opacity"], "覆盖层壁纸透明度", "number", { min: 0, max: 1, step: 0.05 }],
+		[["overlay", "blur"], "覆盖层背景模糊", "number", { min: 0, max: 40 }],
+		[["overlay", "cardOpacity"], "覆盖层卡片透明度", "number", { min: 0, max: 1, step: 0.05 }],
+		[["fullscreen", "position"], "全屏壁纸位置", "string"],
+	], "主页背景图与横幅文字；图片文件本身在「图片与外观」页拖拽上传"),
+
+	// ---------- 个人资料扩展：技术栈 / 链接 ----------
+	group("profile-extra", "技术栈与社交链接", "profileConfig.ts", "profileConfig", [
+		[["techStack"], "技术栈图标", "object-list", "图标代码可在 https://icones.js.org 查询，格式如 simple-icons:python", {
+			itemFields: [
+				{ key: "icon", label: "图标代码", type: "string" },
+				{ key: "name", label: "名称", type: "string" },
+			],
+		}],
+		[["links"], "社交链接", "object-list", "可增删排序，showName 控制是否显示名称", {
+			itemFields: [
+				{ key: "name", label: "名称", type: "string" },
+				{ key: "icon", label: "图标代码", type: "string" },
+				{ key: "url", label: "链接地址", type: "string" },
+				{ key: "showName", label: "显示名称", type: "boolean" },
+				{ key: "tooltip", label: "悬停提示", type: "string" },
+			],
+		}],
+	]),
+
+	// ---------- 侧边栏布局 ----------
+	group("sidebar", "侧边栏布局", "sidebarConfig.ts", "sidebarLayoutConfig", [
+		[["enable"], "启用侧边栏", "boolean"],
+		[["position"], "侧边栏位置", "select", undefined, { options: select("left", "right", "both") }],
+		[["tabletSidebar"], "平板端显示哪侧", "select", undefined, { options: select("left", "right") }],
+		[["hideSidebarOnPostPage"], "文章页隐藏侧边栏", "boolean"],
+		[["showBothSidebarsOnPostPage"], "文章页保持双侧栏", "boolean"],
+	], "组件顺序与专属配置仍可用「高级文本编辑」修改"),
+
+	// ---------- 文章封面 ----------
+	group("cover", "文章封面", "coverImageConfig.ts", "coverImageConfig", [
+		[["enableInPost"], "文章页显示封面", "boolean"],
+		[["enableInPostOverlay"], "标题叠加在封面上", "boolean"],
+		[["showLoading"], "封面加载动画", "boolean"],
+		[["randomCoverImage", "enable"], "启用随机封面", "boolean"],
+		[["randomCoverImage", "apis"], "随机封面 API 列表", "lines", "每行一个地址", { default: [] }],
+		[["randomCoverImage", "fallback"], "封面回退图", "image"],
+	]),
+
+	// ---------- 字体 / 页脚 / 相册 / 许可 ----------
+	group("font", "字体", "fontConfig.ts", "fontConfig", [
+		[["enable"], "启用自定义字体", "boolean"],
+		[["selected"], "启用的字体", "string[]", "字体名列表，逗号分隔，如 system, inter"],
+		[["bannerTitleFont"], "横幅主标题字体", "string", "CSS 变量，如 --font-zen-maru-gothic"],
+		[["bannerSubtitleFont"], "横幅副标题字体", "string"],
+		[["navbarTitleFont"], "导航栏标题字体", "string"],
+		[["codeFont"], "代码字体", "string"],
+		[["subsetFonts", "--font-greatvibes", "extraChars"], "字体子集额外字符", "string"],
+	]),
+	group("footer", "页脚", "footerConfig.ts", "footerConfig", [
+		[["enable"], "启用自定义页脚", "boolean"],
+	], "页脚 HTML 内容在 src/config/FooterConfig.html 中，可用高级文本编辑修改"),
+	group("gallery", "相册", "galleryConfig.ts", "galleryConfig", [
+		[["columnWidth"], "相册列宽", "number", "单位 px", { min: 120, max: 800 }],
+	], "相册条目含嵌套字段，请用「高级文本编辑」修改 albums"),
+	group("license", "文章许可", "licenseConfig.ts", "licenseConfig", [
+		[["enable"], "启用许可声明", "boolean"],
+		[["name"], "许可名称", "string"],
+		[["url"], "许可链接", "string"],
+		[["icon"], "许可图标", "string"],
+	]),
+
+	// ---------- 特效与代码 ----------
+	group("sakura", "樱花特效", "effectsConfig.ts", "sakuraConfig", [
+		[["enable"], "启用樱花特效", "boolean"],
+		[["sakuraNum"], "花瓣数量", "number", { min: 1, max: 100 }],
+		[["limitTimes"], "循环次数", "number", "-1 表示无限", { min: -1, max: 1000 }],
+		[["size", "min"], "最小尺寸", "number", { min: 0.1, max: 5, step: 0.1 }],
+		[["size", "max"], "最大尺寸", "number", { min: 0.1, max: 5, step: 0.1 }],
+		[["opacity", "min"], "最小透明度", "number", { min: 0, max: 1, step: 0.05 }],
+		[["opacity", "max"], "最大透明度", "number", { min: 0, max: 1, step: 0.05 }],
+		[["speed", "horizontal", "min"], "水平速度下限", "number", { step: 0.1 }],
+		[["speed", "horizontal", "max"], "水平速度上限", "number", { step: 0.1 }],
+		[["speed", "vertical", "min"], "垂直速度下限", "number", { step: 0.1 }],
+		[["speed", "vertical", "max"], "垂直速度上限", "number", { step: 0.1 }],
+		[["speed", "rotation"], "旋转速度", "number", { step: 0.01 }],
+		[["speed", "fadeSpeed"], "淡出速度", "number", { step: 0.01 }],
+		[["zIndex"], "特效层级", "number"],
+	]),
+	group("code", "代码块", "expressiveCodeConfig.ts", "expressiveCodeConfig", [
+		[["darkTheme"], "深色主题", "string"],
+		[["lightTheme"], "浅色主题", "string"],
+		[["pluginCollapsible", "enable"], "启用长代码折叠", "boolean"],
+		[["pluginCollapsible", "lineThreshold"], "折叠行数阈值", "number", { min: 1, max: 500 }],
+		[["pluginCollapsible", "previewLines"], "折叠时预览行数", "number", { min: 1, max: 100 }],
+		[["pluginCollapsible", "defaultCollapsed"], "默认折叠", "boolean"],
+		[["pluginLanguageBadge", "enable"], "显示语言标签", "boolean"],
+		[["pluginLanguageLogo", "enable"], "显示语言图标", "boolean"],
+		[["pluginLanguageLogo", "color"], "语言图标配色", "select", undefined, { options: select("mono", "color") }],
+		[["pluginLanguageLogo", "excludedLangs"], "排除语言", "string[]", "逗号分隔"],
+	]),
+	group("diagram", "图表渲染", "mermaidConfig.ts", "mermaidConfig", [
+		[["lightTheme"], "Mermaid 浅色主题", "string"],
+		[["darkTheme"], "Mermaid 深色主题", "string"],
+	]),
+	group("plantuml", "PlantUML", "plantumlConfig.ts", "plantumlConfig", [
+		[["enable"], "启用 PlantUML", "boolean"],
+		[["server"], "渲染服务地址", "string"],
+		[["lightTheme"], "浅色主题", "string"],
+		[["darkTheme"], "深色主题", "string"],
+	]),
+
+	// ---------- 看板娘 / 打赏 ----------
+	group("pio-spine", "看板娘（Spine）", "pioConfig.ts", "spineModelConfig", [
+		[["enable"], "启用 Spine 模型", "boolean"],
+		[["model", "path"], "模型路径", "string"],
+		[["model", "scale"], "缩放", "number", { step: 0.1 }],
+		[["model", "x"], "X 偏移", "number"],
+		[["model", "y"], "Y 偏移", "number"],
+		[["position", "corner"], "显示位置", "string"],
+		[["position", "offsetX"], "水平偏移", "number"],
+		[["position", "offsetY"], "垂直偏移", "number"],
+		[["size", "width"], "宽度", "number", { min: 50, max: 600 }],
+		[["size", "height"], "高度", "number", { min: 50, max: 600 }],
+		[["interactive", "enabled"], "启用互动", "boolean"],
+		[["interactive", "messageDisplayTime"], "消息显示时长", "number"],
+		[["interactive", "idleInterval"], "待机动画间隔", "number"],
+		[["responsive", "hideOnMobile"], "移动端隐藏", "boolean"],
+		[["responsive", "mobileBreakpoint"], "移动端断点", "number"],
+		[["zIndex"], "层级", "number"],
+		[["opacity"], "透明度", "number", { min: 0, max: 1, step: 0.05 }],
+	]),
+	group("pio-live2d", "看板娘（Live2D）", "pioConfig.ts", "live2dWidgetConfig", [
+		[["enable"], "启用 Live2D 组件", "boolean"],
+		[["position"], "显示位置", "string"],
+		[["size", "width"], "宽度", "number", { min: 50, max: 600 }],
+		[["size", "height"], "高度", "number", { min: 50, max: 600 }],
+		[["primaryColor"], "主色", "string"],
+		[["transitionDuration"], "切换动画时长", "number"],
+		[["transitionType"], "切换动画类型", "string"],
+		[["tips", "enable"], "启用提示语", "boolean"],
+		[["tips", "duration"], "提示显示时长", "number"],
+		[["tips", "interval"], "提示间隔", "number"],
+		[["responsive", "hideOnMobile"], "移动端隐藏", "boolean"],
+		[["responsive", "mobileBreakpoint"], "移动端断点", "number"],
+	]),
+	group("sponsor", "打赏设置", "sponsorConfig.ts", "sponsorConfig", [
+		[["title"], "页面标题", "string", "留空使用默认翻译"],
+		[["description"], "页面描述", "string"],
+		[["usage"], "打赏说明", "text"],
+		[["showSponsorsList"], "显示赞助者列表", "boolean"],
+		[["showComment"], "显示评论区", "boolean"],
+		[["showButtonInPost"], "文章页显示打赏按钮", "boolean"],
+		[["methods"], "打赏方式", "object-list", "可增删排序；二维码图片也可在「图片与外观」页拖拽更换", {
+			itemFields: [
+				{ key: "name", label: "名称", type: "string" },
+				{ key: "icon", label: "图标代码", type: "string" },
+				{ key: "qrCode", label: "二维码图片", type: "image" },
+				{ key: "link", label: "跳转链接", type: "string" },
+				{ key: "description", label: "说明文字", type: "string" },
+				{ key: "enabled", label: "启用", type: "boolean" },
+			],
+		}],
+	]),
 ];
 
 export function getSchema(groupId?: string): ConfigGroup[] {

@@ -133,6 +133,36 @@
 			notify("文本已保存（写入前已做语法检查）", "success");
 		} catch (e) { showError(e); } finally { saving = false; }
 	}
+
+	async function uploadForField(key: string) {
+		try {
+			const item = await ipc<{ url: string } | null>((a) => a.media.upload());
+			if (item) { values[key] = item.url; notify("图片已上传并填入路径", "success"); }
+		} catch (e) { showError(e); }
+	}
+
+	function listOf(key: string): Record<string, unknown>[] {
+		const v = values[key];
+		return Array.isArray(v) ? (v as Record<string, unknown>[]) : [];
+	}
+	function setItem(key: string, i: number, sub: string, value: unknown) {
+		const arr = listOf(key).map((x) => ({ ...x }));
+		if (!arr[i]) return;
+		arr[i][sub] = value;
+		values[key] = arr;
+	}
+	function blankItem(f: ConfigField): Record<string, unknown> {
+		const out: Record<string, unknown> = {};
+		for (const sub of f.itemFields ?? []) out[sub.key] = sub.type === "boolean" ? true : "";
+		return out;
+	}
+	function moveItem(key: string, i: number, delta: number) {
+		const arr = listOf(key).map((x) => ({ ...x }));
+		const j = i + delta;
+		if (j < 0 || j >= arr.length) return;
+		[arr[i], arr[j]] = [arr[j], arr[i]];
+		values[key] = arr;
+	}
 </script>
 
 <div class="page-head"><h2>站点设置</h2><span class="desc">表单化编辑 src/config，无需手写代码</span></div>
@@ -234,10 +264,42 @@
 									<div><div>{f.label}</div>{#if f.help}<div class="help">{f.help}</div>{/if}</div>
 									<label class="switch"><input type="checkbox" checked={!!values[f.key]} onchange={(e) => (values[f.key] = e.currentTarget.checked)} /><span></span></label>
 								</div>
-							{:else}
-								<div class="field">
-									<label for={f.key}>{f.label}</label>
-									{#if f.type === "select"}
+						{:else if f.type === "object-list"}
+							<div class="field" style="grid-column: 1 / -1;">
+								<label>{f.label}</label>
+								{#if f.help}<div class="help" style="margin-bottom: 10px;">{f.help}</div>{/if}
+								{#each listOf(f.key) as item, i}
+									<div class="object-item">
+										<div class="row">
+											{#each f.itemFields ?? [] as sub}
+												{#if sub.type === "boolean"}
+													<label class="small" style="display: flex; align-items: center; gap: 6px;">
+														<input type="checkbox" checked={!!item[sub.key]} onchange={(e) => setItem(f.key, i, sub.key, e.currentTarget.checked)} />
+														{sub.label}
+													</label>
+												{:else}
+													<div>
+														<div class="small muted" style="margin-bottom: 4px;">{sub.label}</div>
+														<input class="input" value={String(item[sub.key] ?? "")} oninput={(e) => setItem(f.key, i, sub.key, e.currentTarget.value)} placeholder={sub.label} />
+													</div>
+												{/if}
+											{/each}
+										</div>
+										<div class="flex" style="margin-top: 8px;">
+											<span class="small muted"># {i + 1}</span>
+											<div class="spacer"></div>
+											<button class="btn btn-sm btn-ghost" onclick={() => moveItem(f.key, i, -1)}>上移</button>
+											<button class="btn btn-sm btn-ghost" onclick={() => moveItem(f.key, i, 1)}>下移</button>
+											<button class="btn btn-sm btn-danger" onclick={() => (values[f.key] = listOf(f.key).filter((_, n) => n !== i))}>删除</button>
+										</div>
+									</div>
+								{/each}
+								<button class="btn btn-sm" onclick={() => (values[f.key] = [...listOf(f.key), blankItem(f)])}>＋ 添加一项</button>
+							</div>
+						{:else}
+							<div class="field">
+								<label for={f.key}>{f.label}</label>
+								{#if f.type === "select"}
 										<select id={f.key} class="select" value={String(values[f.key] ?? "")} onchange={(e) => (values[f.key] = e.currentTarget.value)}>
 											{#each f.options ?? [] as o}<option value={o.value}>{o.label}</option>{/each}
 										</select>
@@ -251,11 +313,18 @@
 											<div class="hue-preview" style="background: hsl({Number(values[f.key] ?? 0)}, 70%, 55%);"></div>
 											<span class="small muted">{values[f.key]}</span>
 										</div>
-									{:else if f.type === "string[]"}
-										<input id={f.key} class="input" value={(values[f.key] as string[] ?? []).join(", ")} oninput={(e) => (values[f.key] = e.currentTarget.value.split(",").map((s) => s.trim()).filter(Boolean))} placeholder="用逗号分隔" />
-									{:else}
-										<input id={f.key} class="input" value={String(values[f.key] ?? "")} oninput={(e) => (values[f.key] = e.currentTarget.value)} />
-									{/if}
+							{:else if f.type === "string[]"}
+								<input id={f.key} class="input" value={(values[f.key] as string[] ?? []).join(", ")} oninput={(e) => (values[f.key] = e.currentTarget.value.split(",").map((s) => s.trim()).filter(Boolean))} placeholder="用逗号分隔" />
+							{:else if f.type === "lines"}
+								<textarea id={f.key} class="textarea" style="min-height: 100px;" value={(values[f.key] as string[] ?? []).join("\n")} oninput={(e) => (values[f.key] = e.currentTarget.value.split("\n").map((s) => s.trim()).filter(Boolean))} placeholder="每行一项"></textarea>
+							{:else if f.type === "image"}
+								<div class="flex">
+									<input id={f.key} class="input" value={String(values[f.key] ?? "")} oninput={(e) => (values[f.key] = e.currentTarget.value)} placeholder="/uploads/xxx.png 或远程 URL" />
+									<button class="btn btn-sm" onclick={() => void uploadForField(f.key)}>上传</button>
+								</div>
+							{:else}
+								<input id={f.key} class="input" value={String(values[f.key] ?? "")} oninput={(e) => (values[f.key] = e.currentTarget.value)} />
+							{/if}
 									{#if f.help}<div class="help">{f.help}</div>{/if}
 								</div>
 							{/if}

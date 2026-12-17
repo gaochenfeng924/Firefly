@@ -5,6 +5,7 @@
 	import Dashboard from "./pages/Dashboard.svelte";
 	import DynamicEditor from "./pages/DynamicEditor.svelte";
 	import DynamicList from "./pages/DynamicList.svelte";
+	import ImageManager from "./pages/ImageManager.svelte";
 	import MediaLibrary from "./pages/MediaLibrary.svelte";
 	import PostEditor from "./pages/PostEditor.svelte";
 	import PostsList from "./pages/PostsList.svelte";
@@ -24,6 +25,7 @@
 		{ id: "dynamics", label: "动态管理", icon: "◷" },
 		{ id: "specs", label: "单页管理", icon: "▣" },
 		{ id: "media", label: "媒体库", icon: "▧" },
+		{ id: "images", label: "图片与外观", icon: "◈" },
 		{ id: "settings", label: "站点设置", icon: "⚙" },
 		{ id: "publish", label: "预览与发布", icon: "⇧" },
 	];
@@ -133,6 +135,8 @@
 						<SpecsManager />
 					{:else if appState.page === "media"}
 						<MediaLibrary />
+					{:else if appState.page === "images"}
+						<ImageManager />
 					{:else if appState.page === "settings"}
 						<SettingsPage />
 					{:else if appState.page === "publish"}

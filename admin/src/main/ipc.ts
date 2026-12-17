@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { BrowserWindow, app, dialog, ipcMain, shell } from "electron";
+import { overview as assetsOverview, removeSlotValue, setSlotValue, uploadToSlot } from "./services/assets";
 import { getStats } from "./services/dashboard";
 import { createDynamic, deleteDynamic, getDynamic, listDynamics, updateDynamic } from "./services/dynamics";
 import { getFriends, saveFriends, saveFriendsPage } from "./services/friends";
@@ -175,6 +176,24 @@ export function registerIpc(): void {
 	handle("media:delete", (name) => { deleteMedia(root(), String(name)); return true; });
 	handle("media:rename", (oldName, newName) => renameMedia(root(), String(oldName), String(newName)));
 	handle("media:references", (name) => findReferences(root(), String(name)));
+
+	// ---- 图片资源 ----
+	handle("assets:overview", () => assetsOverview(root()));
+	handle("assets:upload", (slot, filePath, index) =>
+		uploadToSlot(root(), String(slot), String(filePath), index === undefined || index === null ? undefined : Number(index)),
+	);
+	handle("assets:setValue", (slot, value, index) =>
+		setSlotValue(root(), String(slot), String(value), index === undefined || index === null ? undefined : Number(index)),
+	);
+	handle("assets:remove", (slot, index) => removeSlotValue(root(), String(slot), Number(index)));
+	handle("assets:pickFile", async () => {
+		const res = await dialog.showOpenDialog({
+			properties: ["openFile"],
+			filters: [{ name: "图片", extensions: ["png", "jpg", "jpeg", "gif", "webp", "avif"] }],
+			title: "选择图片",
+		});
+		return res.canceled || res.filePaths.length === 0 ? null : res.filePaths[0];
+	});
 
 	// ---- Git ----
 	handle("git:status", () => gitStatus(root()));
