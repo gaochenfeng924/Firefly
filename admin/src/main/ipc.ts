@@ -5,7 +5,7 @@ import { overview as assetsOverview, removeSlotValue, setSlotValue, uploadToSlot
 import { getStats } from "./services/dashboard";
 import { createDynamic, deleteDynamic, getDynamic, listDynamics, updateDynamic } from "./services/dynamics";
 import { getFriends, saveFriends, saveFriendsPage } from "./services/friends";
-import { gitCommit, gitDiff, gitInfo, gitPush, gitStageAll, gitStatus } from "./services/git";
+import { gitCommit, gitDiff, gitDiscard, gitInfo, gitPush, gitStageAll, gitStatus } from "./services/git";
 import { deleteMedia, findReferences, listMedia, renameMedia, uploadMedia } from "./services/media";
 import { getNavbar, savePages, savePreset } from "./services/navbar";
 import { getProjectInfo, openProject, validateProject } from "./services/project";
@@ -202,6 +202,9 @@ export function registerIpc(): void {
 	handle("git:commit", (message) => gitCommit(root(), String(message)));
 	handle("git:push", () => gitPush(root()));
 	handle("git:info", () => gitInfo(root()));
+	handle("git:discard", (paths) =>
+		gitDiscard(root(), Array.isArray(paths) ? (paths as unknown[]).map(String) : []),
+	);
 
 	// ---- 进程 ----
 	handle("process:checkEnv", () => checkEnv(peekRoot() || ""));

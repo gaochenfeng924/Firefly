@@ -84,7 +84,9 @@ a { color: var(--primary); }
 .btn-danger:hover:not(:disabled) { border-color: var(--danger); }
 .btn-ghost { background: transparent; }
 .btn-sm { padding: 5px 10px; font-size: 12px; }
-.btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.btn-row .spacer { flex: 1; }
+.table input[type=checkbox] { width: 15px; height: 15px; accent-color: var(--primary); cursor: pointer; vertical-align: middle; }
 
 /* ---------- 卡片 ---------- */
 .card { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; margin-bottom: 16px; }

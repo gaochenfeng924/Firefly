@@ -68,6 +68,7 @@ const firefly = {
 		commit: (message: string) => invoke("git:commit", message),
 		push: () => invoke("git:push"),
 		info: () => invoke("git:info"),
+		discard: (paths: string[]) => invoke("git:discard", paths),
 	},
 	process: {
 		checkEnv: () => invoke("process:checkEnv"),

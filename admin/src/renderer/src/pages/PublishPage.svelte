@@ -17,6 +17,7 @@
 	let message = $state("chore: 更新博客内容");
 	let proc = $state<Record<string, boolean>>({});
 	let busy = $state(false);
+	let selected = $state<string[]>([]);
 
 	let preview = $state<PreviewInfo>({ running: false, url: null, ready: false });
 	let path = $state("/");
@@ -41,6 +42,9 @@
 			env = await ipc<EnvInfo>((a) => a.process.checkEnv());
 			git = await ipc<GitStatus>((a) => a.git.status());
 			proc = await ipc<Record<string, boolean>>((a) => a.process.status());
+			// 丢弃已不再存在的勾选（例如改动已被其它方式处理）
+			const alive = new Set(git.changes.map((c) => c.path));
+			selected = selected.filter((p) => alive.has(p));
 		} catch (e) { showError(e); }
 		await poll();
 	}
@@ -182,6 +186,36 @@
 			await refresh();
 		} catch (e) { showError(e); } finally { busy = false; }
 	}
+
+	function toggleAll(checked: boolean) {
+		selected = checked ? (git?.changes.map((c) => c.path) ?? []) : [];
+	}
+
+	function toggleOne(p: string, checked: boolean) {
+		selected = checked ? [...new Set([...selected, p])] : selected.filter((x) => x !== p);
+	}
+
+	/** 放弃未提交改动：二次确认列出全部受影响文件，确认后不可恢复 */
+	async function discard(paths: string[]) {
+		if (!paths.length) { notify("请先勾选要放弃的文件", "error"); return; }
+		const detail = paths.map((p) => {
+			const status = git?.changes.find((c) => c.path === p)?.status ?? "";
+			return `  · ${p}${status ? `（${status}）` : ""}`;
+		}).join("\n");
+		const confirmed = confirm(
+			`确定放弃以下 ${paths.length} 项修改吗？\n\n${detail}\n\n` +
+			"已跟踪的文件会还原到上次提交的内容，新增/未跟踪的文件会被删除。\n" +
+			"此操作不可恢复，也不会影响线上站点。",
+		);
+		if (!confirmed) return;
+		busy = true;
+		try {
+			const r = await ipc<{ restored: string[]; removed: string[] }>((a) => a.git.discard(paths));
+			selected = [];
+			notify(`已放弃 ${r.restored.length + r.removed.length} 项修改（还原 ${r.restored.length}、删除 ${r.removed.length}）`, "success");
+			await refresh();
+		} catch (e) { showError(e); } finally { busy = false; }
+	}
 </script>
 
 <div class="page-head">
@@ -264,10 +298,22 @@
 			</div>
 			<div class="list-card">
 				<table class="table">
-					<thead><tr><th>文件</th><th style="width: 100px;">状态</th></tr></thead>
+					<thead><tr>
+						<th style="width: 38px;">
+							<input type="checkbox" aria-label="全选变更" checked={git.changes.length > 0 && selected.length === git.changes.length}
+								onchange={(e) => toggleAll(e.currentTarget.checked)} />
+						</th>
+						<th>文件</th><th style="width: 100px;">状态</th>
+					</tr></thead>
 					<tbody>
 						{#each git.changes as c}
-							<tr><td class="small">{c.path}</td><td><span class="tag">{c.status}</span></td></tr>
+							<tr>
+								<td>
+									<input type="checkbox" aria-label={"选择 " + c.path} checked={selected.includes(c.path)}
+										onchange={(e) => toggleOne(c.path, e.currentTarget.checked)} />
+								</td>
+								<td class="small">{c.path}</td><td><span class="tag">{c.status}</span></td>
+							</tr>
 						{/each}
 					</tbody>
 				</table>
@@ -282,6 +328,15 @@
 				<button class="btn btn-primary" onclick={() => void commit(true)} disabled={busy || !git.changes.length}>
 					{busy ? "处理中…" : "提交并推送"}
 				</button>
+				<div class="spacer"></div>
+				<button class="btn btn-danger" onclick={() => void discard(selected)} disabled={busy || !selected.length}>
+					放弃选中修改{selected.length ? `（${selected.length}）` : ""}
+				</button>
+				<button class="btn btn-danger" onclick={() => void discard(git?.changes.map((c) => c.path) ?? [])}
+					disabled={busy || !git.changes.length}>放弃全部修改</button>
+			</div>
+			<div class="muted small" style="margin-top: 10px; line-height: 1.7;">
+				「放弃修改」会把勾选的文件还原到上次提交的状态：已跟踪文件恢复原内容，误上传的新文件会被删除。操作前会列出文件并二次确认，<strong>确认后不可恢复</strong>；不会触碰 .gitignore 排除的文件，也不会影响线上站点。
 			</div>
 		{/if}
 	</div>
