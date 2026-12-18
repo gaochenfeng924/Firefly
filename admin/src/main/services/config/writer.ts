@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { Node, Project, type ObjectLiteralExpression, type Node as MorphNode } from "ts-morph";
-import { readObjectLiteral } from "./reader";
+import { invalidateConfigCache, readObjectLiteral } from "./reader";
 import { AppError, resolveInside, writeAtomic } from "../types";
 
 export interface ConfigUpdate {
@@ -213,6 +213,7 @@ export async function updateConfig(
 	}
 	try { fs.unlinkSync(tmp); } catch { /* 忽略 */ }
 	writeAtomic(file, newText);
+	invalidateConfigCache();
 	return { file: relFile, oldText, newText, diff: simpleDiff(oldText, newText) };
 }
 
@@ -249,6 +250,7 @@ export async function replaceExport(
 	}
 	try { fs.unlinkSync(tmp); } catch { /* 忽略 */ }
 	writeAtomic(file, newText);
+	invalidateConfigCache();
 	return { file: relFile, oldText, newText, diff: simpleDiff(oldText, newText) };
 }
 
@@ -264,5 +266,6 @@ export function writeConfigRaw(root: string, relFile: string, content: string): 
 		throw new AppError("CONFIG_SYNTAX", "文本存在语法错误，未保存", diagnostics.slice(0, 3).map((d) => d.getMessageText()).join("; "));
 	}
 	writeAtomic(file, content);
+	invalidateConfigCache();
 	return { file: relFile, oldText, newText: content, diff: simpleDiff(oldText, content) };
 }
